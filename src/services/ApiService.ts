@@ -22,24 +22,29 @@ const ApiService = {
 
 // ─── Books ────────────────────────────────────────────────────────────────────
 export const booksApi = {
-    getAll:    (params?: object) => ApiService.fetchData({ url: '/books',              method: 'get',    params }),
-    getById:   (id: string)      => ApiService.fetchData({ url: `/books/${id}`,        method: 'get' }),
-    getCopies: (id: string)      => ApiService.fetchData({ url: `/books/${id}/copies`, method: 'get' }),
-    search:    (q: string)       => ApiService.fetchData({ url: '/books/search',       method: 'get',    params: { q } }),
-    create:    (data: unknown)   => ApiService.fetchData({ url: '/books',              method: 'post',   data }),
-    update:    (id: string, data: unknown) => ApiService.fetchData({ url: `/books/${id}`, method: 'put', data }),
-    delete:    (id: string)      => ApiService.fetchData({ url: `/books/${id}`,        method: 'delete' }),
+    getAll:        (params?: object)             => ApiService.fetchData({ url: '/books',                          method: 'get',    params }),
+    getById:       (id: string)                  => ApiService.fetchData({ url: `/books/${id}`,                    method: 'get' }),
+    getCopies:     (id: string)                  => ApiService.fetchData({ url: `/books/${id}/copies`,             method: 'get' }),
+    search:        (q: string)                   => ApiService.fetchData({ url: '/books/search',                   method: 'get',    params: { q } }),
+    create:        (data: unknown)               => ApiService.fetchData({ url: '/books',                          method: 'post',   data }),
+    update:        (id: string, data: unknown)   => ApiService.fetchData({ url: `/books/${id}`,                    method: 'put',    data }),
+    delete:        (id: string)                  => ApiService.fetchData({ url: `/books/${id}`,                    method: 'delete' }),
+    // ── Book copies (tblbook_copies)
+    createCopy:    (data: unknown)               => ApiService.fetchData({ url: '/book-copies',                    method: 'post',   data }),
+    updateCopy:    (id: string, data: unknown)   => ApiService.fetchData({ url: `/book-copies/${id}`,              method: 'put',    data }),
+    deleteCopy:    (id: string)                  => ApiService.fetchData({ url: `/book-copies/${id}`,              method: 'delete' }),
+    lookupBarcode: (barcode: string)             => ApiService.fetchData({ url: `/book-copies/barcode/${barcode}`, method: 'get' }),
 }
 
 // ─── Members ──────────────────────────────────────────────────────────────────
 export const membersApi = {
-    getAll:   (params?: object) => ApiService.fetchData({ url: '/members',              method: 'get',    params }),
-    getById:  (id: string)      => ApiService.fetchData({ url: `/members/${id}`,        method: 'get' }),
-    getLoans: (id: string)      => ApiService.fetchData({ url: `/members/${id}/loans`,  method: 'get' }),
-    getFines: (id: string)      => ApiService.fetchData({ url: `/members/${id}/fines`,  method: 'get' }),
-    create:   (data: unknown)   => ApiService.fetchData({ url: '/members',              method: 'post',   data }),
-    update:   (id: string, data: unknown) => ApiService.fetchData({ url: `/members/${id}`, method: 'put', data }),
-    delete:   (id: string)      => ApiService.fetchData({ url: `/members/${id}`,        method: 'delete' }),
+    getAll:   (params?: object)           => ApiService.fetchData({ url: '/members',              method: 'get',    params }),
+    getById:  (id: string)                => ApiService.fetchData({ url: `/members/${id}`,        method: 'get' }),
+    getLoans: (id: string)                => ApiService.fetchData({ url: `/members/${id}/loans`,  method: 'get' }),
+    getFines: (id: string)                => ApiService.fetchData({ url: `/members/${id}/fines`,  method: 'get' }),
+    create:   (data: unknown)             => ApiService.fetchData({ url: '/members',              method: 'post',   data }),
+    update:   (id: string, data: unknown) => ApiService.fetchData({ url: `/members/${id}`,        method: 'put',    data }),
+    delete:   (id: string)                => ApiService.fetchData({ url: `/members/${id}`,        method: 'delete' }),
 }
 
 // ─── Loans ────────────────────────────────────────────────────────────────────
@@ -54,32 +59,63 @@ export const loansApi = {
 
 // ─── Fines ────────────────────────────────────────────────────────────────────
 export const finesApi = {
-    getAll:    (params?: object) => ApiService.fetchData({ url: '/fines',              method: 'get',  params }),
-    getById:   (id: string)      => ApiService.fetchData({ url: `/fines/${id}`,        method: 'get' }),
-    getPending: ()               => ApiService.fetchData({ url: '/fines/pending',      method: 'get' }),
-    pay:       (id: string, data: unknown) => ApiService.fetchData({ url: `/fines/${id}/pay`, method: 'post', data }),
+    getAll:    (params?: object)           => ApiService.fetchData({ url: '/fines',                method: 'get',  params }),
+    getById:   (id: string)                => ApiService.fetchData({ url: `/fines/${id}`,          method: 'get' }),
+    getPending: ()                         => ApiService.fetchData({ url: '/fines/pending',        method: 'get' }),
+    pay:       (id: string, data: unknown) => ApiService.fetchData({ url: `/fines/${id}/pay`,      method: 'post', data }),
+    waive:     (id: string, data: unknown) => ApiService.fetchData({ url: `/fines/${id}/waive`,    method: 'post', data }),
 }
 
 // ─── Master Data ──────────────────────────────────────────────────────────────
 export const masterDataApi = {
-    getBookTypes:      () => ApiService.fetchData({ url: '/master-data/book-types',      method: 'get' }),
-    getGenres:         () => ApiService.fetchData({ url: '/master-data/genres',           method: 'get' }),
-    getDeweyClasses:   () => ApiService.fetchData({ url: '/master-data/dewey-classes',   method: 'get' }),
-    getPublishers:     () => ApiService.fetchData({ url: '/master-data/publishers',      method: 'get' }),
-    getLanguages:      () => ApiService.fetchData({ url: '/master-data/languages',       method: 'get' }),
-    getBookStatuses:   () => ApiService.fetchData({ url: '/master-data/book-statuses',   method: 'get' }),
-    getShelfTypes:     () => ApiService.fetchData({ url: '/master-data/shelf-types',     method: 'get' }),
-    getMemberStatuses: () => ApiService.fetchData({ url: '/master-data/member-statuses', method: 'get' }),
-    getStudentBatches: () => ApiService.fetchData({ url: '/master-data/student-batches', method: 'get' }),
-    getLoanStatuses:   () => ApiService.fetchData({ url: '/master-data/loan-statuses',   method: 'get' }),
-    getColourCodes:    () => ApiService.fetchData({ url: '/master-data/colour-codes',    method: 'get' }),
-    getAuthors:        () => ApiService.fetchData({ url: '/master-data/authors',         method: 'get' }),
+    getBookTypes:      () => ApiService.fetchData({ url: '/master/book-types',      method: 'get' }),
+    getGenres:         () => ApiService.fetchData({ url: '/master/genres',          method: 'get' }),
+    getDeweyClasses:   () => ApiService.fetchData({ url: '/master/dewey-classes',   method: 'get' }),
+    getPublishers:     () => ApiService.fetchData({ url: '/master/publishers',      method: 'get' }),
+    getLanguages:      () => ApiService.fetchData({ url: '/master/languages',       method: 'get' }),
+    getBookStatuses:   () => ApiService.fetchData({ url: '/master/book-statuses',   method: 'get' }),
+    getShelfTypes:     () => ApiService.fetchData({ url: '/master/shelf-types',     method: 'get' }),
+    getMemberStatuses: () => ApiService.fetchData({ url: '/master/member-statuses', method: 'get' }),
+    getStudentBatches: () => ApiService.fetchData({ url: '/master/student-batches', method: 'get' }),
+    getLoanStatuses:   () => ApiService.fetchData({ url: '/master/loan-statuses',   method: 'get' }),
+    getColourCodes:    () => ApiService.fetchData({ url: '/master/colour-codes',    method: 'get' }),
+    getAuthors:        () => ApiService.fetchData({ url: '/master/authors',         method: 'get' }),
 }
 
 // ─── Dashboard ────────────────────────────────────────────────────────────────
 export const dashboardApi = {
     getStats:       () => ApiService.fetchData({ url: '/dashboard/stats',        method: 'get' }),
     getRecentLoans: () => ApiService.fetchData({ url: '/dashboard/recent-loans', method: 'get' }),
+}
+
+// Add this to src/services/ApiService.ts after dashboardApi
+
+// ─── Upload ───────────────────────────────────────────────────────────────────
+export const uploadApi = {
+    image: (file: File | Blob, folder = 'images', filename?: string) => {
+        const formData = new FormData()
+        formData.append('file', file)
+        const params = new URLSearchParams({ folder })
+        if (filename) params.set('filename', filename)
+        return ApiService.fetchData({
+            url:     `/upload/image?${params}`,
+            method:  'post',
+            data:    formData,
+            headers: { 'Content-Type': 'multipart/form-data' },
+        })
+    },
+    file: (file: File | Blob, folder = 'documents', filename?: string) => {
+        const formData = new FormData()
+        formData.append('file', file)
+        const params = new URLSearchParams({ folder })
+        if (filename) params.set('filename', filename)
+        return ApiService.fetchData({
+            url:     `/upload/file?${params}`,
+            method:  'post',
+            data:    formData,
+            headers: { 'Content-Type': 'multipart/form-data' },
+        })
+    },
 }
 
 export default ApiService

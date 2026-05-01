@@ -6,7 +6,7 @@ import appConfig from '@/configs/app.config'
 
 const BaseService = axios.create({
     timeout: 60000,
-    baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://192.168.8.135:5000/api',
+    baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://192.168.8.135:5122/api',
 })
 
 export default BaseService

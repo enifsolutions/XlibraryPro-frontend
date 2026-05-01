@@ -7,6 +7,7 @@ import { getNavigation } from '@/server/actions/navigation/getNavigation'
 import { getTheme } from '@/server/actions/theme'
 import type { ReactNode } from 'react'
 import '@/assets/styles/app.css'
+import QueryProvider from '@/components/providers/QueryProvider'
 
 export const metadata = {
     ...pageMetaConfig,
@@ -33,7 +34,9 @@ export default async function RootLayout({
                 <body suppressHydrationWarning>
                     <ThemeProvider theme={theme}>
                         <NavigationProvider navigationTree={navigationTree}>
-                            {children}
+                            <QueryProvider>          {/* ← add */}
+                                {children}
+                            </QueryProvider>         {/* ← add */}
                         </NavigationProvider>
                     </ThemeProvider>
                 </body>
