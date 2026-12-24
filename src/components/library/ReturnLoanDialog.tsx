@@ -6,6 +6,15 @@ import Dialog from '@/components/ui/Dialog'
 import { notify, reason } from '@/components/library/shared'
 import { useReturnLoan } from '@/hooks/use-loans'
 import type { Loan } from '@/hooks/use-loans'
+import { useLoanSettings } from '@/hooks/use-settings'
+import { rupees } from '@/hooks/use-fines'
+import type { Fine } from '@/hooks/use-fines'
+
+/** Added to the "returned" message when the return raised a fine, or it could not be read. */
+export const fineNotice = (fine: Fine | null | undefined) => {
+    if (fine === undefined) return ' The fine could not be checked; look on the Fines page.'
+    return fine ? ` A fine of ${rupees(fine.fineAmount)} is due; collect it on the Fines page.` : ''
+}
 
 const Detail = ({ label, value }: { label: string; value: string }) => (
     <div className="flex justify-between gap-3 text-sm">
@@ -16,11 +25,13 @@ const Detail = ({ label, value }: { label: string; value: string }) => (
 
 const Confirm = ({ loan, onClose }: { loan: Loan; onClose: () => void }) => {
     const giveBack = useReturnLoan()
+    const { data: rules } = useLoanSettings()
+    const estimate = rules ? loan.daysOverdue * rules.fineRatePerDay : 0
 
     const confirm = () =>
         giveBack.mutate(loan.loanId, {
-            onSuccess: () => {
-                notify('success', 'Book Returned', `${loan.bookTitle} was returned.`)
+            onSuccess: ({ fine }) => {
+                notify('success', 'Book Returned', `${loan.bookTitle} was returned.${fineNotice(fine)}`)
                 onClose()
             },
             onError: (error) => {
@@ -47,6 +58,7 @@ const Confirm = ({ loan, onClose }: { loan: Loan; onClose: () => void }) => {
                 <Detail label="Member" value={loan.memberName} />
                 <Detail label="Due date" value={loan.dueDate} />
                 {loan.isOverdue && <Detail label="Days overdue" value={`${loan.daysOverdue} days`} />}
+                {loan.isOverdue && estimate > 0 && <Detail label="Fine on return" value={rupees(estimate)} />}
             </div>
 
             <div className="flex justify-end gap-2">
