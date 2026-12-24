@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useEffect } from 'react'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
@@ -53,7 +53,8 @@ const loanSchema = z.object({
     notes:      z.string().optional(),
 })
 
-type LoanFormValues = z.infer<typeof loanSchema>
+type LoanFormInput = z.input<typeof loanSchema>
+type LoanFormValues = z.output<typeof loanSchema>
 
 // ─── Mock book copies ─────────────────────────────────────────────────────────
 
@@ -207,20 +208,28 @@ const FaceScanModal = ({ onFound, onClose }: { onFound: (m: MemberResult) => voi
     const [ready, setReady] = useState(false)
     const [scanning, setScanning] = useState(false)
     const [error, setError] = useState<string | null>(null)
-    const [started, setStarted] = useState(false)
-
-    const startCamera = useCallback(async () => {
-        if (started) return
-        setStarted(true)
-        try {
-            const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } })
-            streamRef.current = stream
-            if (videoRef.current) {
-                videoRef.current.srcObject = stream
-                videoRef.current.onloadedmetadata = () => { videoRef.current?.play(); setReady(true) }
-            }
-        } catch { setError('Camera access denied.') }
-    }, [started])
+    useEffect(() => {
+        let cancelled = false
+        const startCamera = async () => {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } })
+                if (cancelled) {
+                    stream.getTracks().forEach((t) => t.stop())
+                    return
+                }
+                streamRef.current = stream
+                if (videoRef.current) {
+                    videoRef.current.srcObject = stream
+                    videoRef.current.onloadedmetadata = () => { videoRef.current?.play(); setReady(true) }
+                }
+            } catch { setError('Camera access denied.') }
+        }
+        startCamera()
+        return () => {
+            cancelled = true
+            streamRef.current?.getTracks().forEach((t) => t.stop())
+        }
+    }, [])
 
     const stopCamera = useCallback(() => { streamRef.current?.getTracks().forEach((t) => t.stop()) }, [])
 
@@ -234,8 +243,6 @@ const FaceScanModal = ({ onFound, onClose }: { onFound: (m: MemberResult) => voi
             setScanning(false)
         }, 2000)
     }, [onFound, stopCamera])
-
-    if (!started) startCamera()
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
@@ -378,7 +385,7 @@ const IssueLoanPage = () => {
         setValue,
         watch,
         formState: { errors },
-    } = useForm<LoanFormValues>({
+    } = useForm<LoanFormInput, unknown, LoanFormValues>({
         resolver: zodResolver(loanSchema),
         defaultValues: {
             barcode: '',
@@ -499,12 +506,10 @@ const IssueLoanPage = () => {
                             />
                             <div className="grid grid-cols-2 gap-4">
                                 <FormItem
-                                    label={
-                                        <span className="flex items-center gap-1.5">
-                                            Due Date
-                                            <span className="text-[10px] font-normal text-primary bg-primary/10 px-1.5 py-0.5 rounded">
-                                                auto-filled
-                                            </span>
+                                    label="Due Date"
+                                    extra={
+                                        <span className="ml-1.5 text-[10px] font-normal text-primary bg-primary/10 px-1.5 py-0.5 rounded">
+                                            auto-filled
                                         </span>
                                     }
                                     invalid={!!errors.dueDate}

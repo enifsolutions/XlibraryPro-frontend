@@ -246,8 +246,8 @@ const SettingsPage = () => {
                         { label: 'Application',      value: 'XlibraryPro'          },
                         { label: 'Version',           value: '1.0.0'                },
                         { label: 'Frontend',          value: 'Next.js 16 + Ecme'    },
-                        { label: 'Backend',           value: 'ASP.NET Core 8'       },
-                        { label: 'Database',          value: 'PostgreSQL @ 192.168.8.135' },
+                        { label: 'Backend',           value: 'ASP.NET Core 10'      },
+                        { label: 'Database',          value: 'PostgreSQL' },
                         { label: 'DB Name',           value: 'lms'                  },
                         { label: 'API URL',           value: process.env.NEXT_PUBLIC_API_URL ?? 'Not configured' },
                     ].map((row) => (

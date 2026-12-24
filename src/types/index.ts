@@ -64,6 +64,7 @@ export interface ColourCode {
 
 export interface StudentBatch {
     studentBatchId: ID
+    batchName: string
     schoolYear: number
     colourCodeId: ID
     maxBooksAllowed: number
@@ -77,7 +78,8 @@ export interface Author {
     firstName: string
     middleName?: string
     lastName: string
-    dates?: string
+    birthDate?: string
+    deathDate?: string
     notes?: string
 }
 

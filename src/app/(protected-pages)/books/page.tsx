@@ -64,7 +64,7 @@ export default function BooksPage() {
 
     const handleDelete = () => {
         if (!deleteTarget) return
-        deleteBook.mutate(deleteTarget.bookId, {
+        deleteBook.mutate(String(deleteTarget.bookId), {
             onSuccess: () => setDeleteTarget(null),
         })
     }
@@ -214,7 +214,7 @@ export default function BooksPage() {
                         <span className="font-medium text-gray-900 dark:text-white">
                             {deleteTarget?.title}
                         </span>
-                        ? This will also delete all associated copies and cannot be undone.
+                        ? The book will be removed from the catalogue.
                     </p>
                     <div className="flex justify-end gap-3">
                         <Button variant="default" onClick={() => setDeleteTarget(null)}>

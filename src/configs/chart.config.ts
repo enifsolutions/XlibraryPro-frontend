@@ -27,7 +27,7 @@ export const apexLineChartDefaultOption: ApexOptions = {
             return (
                 val +
                 ' - ' +
-                opts.w.globals.series[opts.seriesIndex][opts.dataPointIndex] +
+                opts?.w.globals.series[opts.seriesIndex][opts.dataPointIndex] +
                 ''
             )
         },
@@ -85,7 +85,7 @@ export const apexBarChartDefaultOption: ApexOptions = {
             return (
                 val +
                 ' - ' +
-                opts.w.globals.series[opts.seriesIndex][opts.dataPointIndex] +
+                opts?.w.globals.series[opts.seriesIndex][opts.dataPointIndex] +
                 ''
             )
         },
