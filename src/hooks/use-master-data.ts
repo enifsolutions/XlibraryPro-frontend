@@ -1,7 +1,7 @@
 // src/hooks/use-master-data.ts
 // TanStack Query hooks for all master-data lookups used in book/member/loan forms
 
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { masterDataApi } from '@/services/ApiService'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -32,6 +32,29 @@ export const toSelectOptions = <T>(
 ) => items.map((i) => ({ value: String(i[valueKey]), label: String(i[labelKey]) }))
 
 // ─── Hooks ────────────────────────────────────────────────────────────────────
+
+export type MasterRow = Record<string, string | number | null>
+
+/** One master-data list for the maintenance screen. Shares its cache with the lookups below. */
+export function useMasterList(resource: string) {
+    return useQuery<MasterRow[]>({
+        queryKey: ['master', resource],
+        queryFn: async () => {
+            const res = await masterDataApi.list(resource)
+            return res.data as MasterRow[]
+        },
+    })
+}
+
+/** Adds (id 0) or updates one master-data row. */
+export function useSaveMaster(resource: string) {
+    const qc = useQueryClient()
+    return useMutation({
+        mutationFn: ({ id, values }: { id: number; values: Record<string, unknown> }) =>
+            masterDataApi.save(resource, { ...values, id, vAction: id ? 'UPDATE' : 'ADD' }),
+        onSuccess: () => qc.invalidateQueries({ queryKey: ['master', resource] }),
+    })
+}
 
 export function useBookTypes() {
     return useQuery<BookTypeOption[]>({

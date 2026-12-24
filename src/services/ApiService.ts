@@ -87,6 +87,19 @@ export const masterDataApi = {
     getLoanStatuses:   () => ApiService.fetchData({ url: '/master/loan-statuses',   method: 'get' }),
     getColourCodes:    () => ApiService.fetchData({ url: '/master/colour-codes',    method: 'get' }),
     getAuthors:        () => ApiService.fetchData({ url: '/master/authors',         method: 'get' }),
+    // Every master-data list reads and writes the same way; `resource` is the route segment.
+    list:              (resource: string)                => ApiService.fetchData({ url: `/master/${resource}`, method: 'get' }),
+    save:              (resource: string, data: unknown) => ApiService.fetchData({ url: `/master/${resource}`, method: 'post', data }),
+}
+
+// ─── Settings ─────────────────────────────────────────────────────────────────
+export const settingsApi = {
+    getLoan:         ()                            => ApiService.fetchData({ url: '/settings/loan',               method: 'get' }),
+    updateLoan:      (data: unknown)               => ApiService.fetchData({ url: '/settings/loan',               method: 'put',    data }),
+    getClosedDays:   ()                            => ApiService.fetchData({ url: '/settings/closed-days',        method: 'get' }),
+    createClosedDay: (data: unknown)               => ApiService.fetchData({ url: '/settings/closed-days',        method: 'post',   data }),
+    updateClosedDay: (id: number, data: unknown)   => ApiService.fetchData({ url: `/settings/closed-days/${id}`,  method: 'put',    data }),
+    deleteClosedDay: (id: number)                  => ApiService.fetchData({ url: `/settings/closed-days/${id}`,  method: 'delete' }),
 }
 
 // ─── Dashboard ────────────────────────────────────────────────────────────────
