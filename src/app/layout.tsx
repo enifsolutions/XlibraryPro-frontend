@@ -6,11 +6,19 @@ import NavigationProvider from '@/components/template/Navigation/NavigationProvi
 import { getNavigation } from '@/server/actions/navigation/getNavigation'
 import { getTheme } from '@/server/actions/theme'
 import type { ReactNode } from 'react'
+import type { Viewport } from 'next'
 import '@/assets/styles/app.css'
 import QueryProvider from '@/components/providers/QueryProvider'
+import ServiceWorker from '@/components/providers/ServiceWorker'
 
 export const metadata = {
     ...pageMetaConfig,
+}
+
+export const viewport: Viewport = {
+    width: 'device-width',
+    initialScale: 1,
+    themeColor: '#2a85ff',
 }
 
 export default async function RootLayout({
@@ -32,6 +40,7 @@ export default async function RootLayout({
                 suppressHydrationWarning
             >
                 <body suppressHydrationWarning>
+                    <ServiceWorker />
                     <ThemeProvider theme={theme}>
                         <NavigationProvider navigationTree={navigationTree}>
                             <QueryProvider>          {/* ← add */}

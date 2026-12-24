@@ -11,7 +11,7 @@ export interface BookListItem {
     title: string
     isbn: string | null
     bookType: string | null
-    primaryLanguage: string | null
+    languageName: string | null
     deweyNumber: string | null
     deweyCaption: string | null
     publicationYear: string | null
@@ -146,8 +146,17 @@ export function useBooks(params: BooksQueryParams = {}) {
     return useQuery<PagedResult<BookListItem>>({
         queryKey: bookKeys.list(params),
         queryFn: async () => {
-            const res = await booksApi.getAll(params)
-            const raw = res.data as BookListItem[] | Partial<PagedResult<BookListItem>>
+            // The list endpoint takes no parameters. A search gives the matching IDs (title, ISBN
+            // or author); the rows come from the full list, which has the type and copy counts.
+            const [res, found] = await Promise.all([
+                booksApi.getAll(),
+                params.search ? booksApi.search(params.search) : null,
+            ])
+            let raw = res.data as BookListItem[] | Partial<PagedResult<BookListItem>>
+            if (found && Array.isArray(raw)) {
+                const ids = new Set((found.data as BookListItem[]).map((b) => b.bookId))
+                raw = raw.filter((b) => ids.has(b.bookId))
+            }
             if (Array.isArray(raw)) {
                 return {
                     data: raw,

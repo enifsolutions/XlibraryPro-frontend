@@ -69,6 +69,7 @@ test('return late, then collect one fine and waive the other', async ({ page, re
 
     await test.step('the overdue page shows the fine so far', async () => {
         await page.goto('/loans/overdue')
+        await page.getByRole('textbox', { name: 'Search overdue loans' }).fill(run)
         const row = page.getByRole('row').filter({ hasText: paidBarcode })
         await expect(row).toContainText(money(amounts[paidBarcode]))
     })

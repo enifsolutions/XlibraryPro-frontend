@@ -48,8 +48,8 @@ const MemberAvatar = ({ member }: { member: MemberListItem }) => {
                     {initials}
                 </span>
             </div>
-            <div>
-                <p className="font-medium text-sm text-gray-900 dark:text-gray-100">
+            <div className="min-w-0">
+                <p className="font-medium text-sm text-gray-900 dark:text-gray-100 break-words">
                     {member.firstName} {member.lastName}
                 </p>
                 <p className="text-xs text-gray-400 dark:text-gray-500">
@@ -59,6 +59,18 @@ const MemberAvatar = ({ member }: { member: MemberListItem }) => {
         </div>
     )
 }
+
+// Narrow screens: the hidden columns are repeated inside the member cell.
+// Columns: member, phone, batch, membership date, fee, status, edit.
+const narrowColumns = [
+    '[&_td]:w-auto!',
+    'max-md:[&_th:nth-child(2)]:hidden max-md:[&_td:nth-child(2)]:hidden',
+    'max-xl:[&_th:nth-child(3)]:hidden max-xl:[&_td:nth-child(3)]:hidden',
+    'max-xl:[&_th:nth-child(4)]:hidden max-xl:[&_td:nth-child(4)]:hidden',
+    'max-xl:[&_th:nth-child(5)]:hidden max-xl:[&_td:nth-child(5)]:hidden',
+    'max-md:[&_th:nth-child(6)]:hidden max-md:[&_td:nth-child(6)]:hidden',
+    'max-xl:[&_th]:px-2 max-xl:[&_td]:px-2',
+].join(' ')
 
 // ─── Members page ─────────────────────────────────────────────────────────────
 
@@ -76,7 +88,20 @@ const MembersPage = () => {
         {
             header: 'Member',
             id: 'member',
-            cell: ({ row }) => <MemberAvatar member={row.original} />,
+            cell: ({ row }) => (
+                <div>
+                    <MemberAvatar member={row.original} />
+                    <div className="xl:hidden mt-1 text-xs text-gray-500 dark:text-gray-400 space-y-1">
+                        <p className="md:hidden">{row.original.phonePrimary}</p>
+                        {row.original.batchName && <p>{row.original.batchName} ({row.original.schoolYear})</p>}
+                        {row.original.membershipDate && <p>Joined {row.original.membershipDate}</p>}
+                        {row.original.membershipFee != null && <p>Fee Rs {row.original.membershipFee.toLocaleString()}</p>}
+                        <p className="md:hidden">
+                            <StatusBadge status={row.original.memberStatus ?? '—'} />
+                        </p>
+                    </div>
+                </div>
+            ),
         },
         {
             header: 'Phone',
@@ -153,7 +178,7 @@ const MembersPage = () => {
         <div className="flex flex-col gap-4">
 
             {/* Page heading */}
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h3 className="font-semibold text-xl">Members</h3>
                     <p className="text-gray-500 dark:text-gray-400 text-sm mt-0.5">
@@ -187,6 +212,7 @@ const MembersPage = () => {
                     </p>
                 )}
                 <DataTable
+                    className={narrowColumns}
                     columns={columns}
                     data={pageRows}
                     loading={isLoading}

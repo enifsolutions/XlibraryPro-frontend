@@ -142,6 +142,8 @@ test('renew a loan', async ({ page, request }) => {
         // The one renewal is used up, and the button says so.
         await expect(page.getByRole('button', { name: `Renew ${barcode}` })).toBeDisabled()
         await expect(page.getByTitle('No renewals left')).toBeVisible()
+        // Said in words too, for touch screens.
+        await expect(row.getByTestId('renew-reason')).toHaveText('No renewals left')
 
         expect((await request.post(`${API}/loans/${loanId}/return`)).ok()).toBeTruthy()
     } finally {
@@ -151,9 +153,13 @@ test('renew a loan', async ({ page, request }) => {
 
 // Nothing can be made overdue through the API, so the list is answered by the test.
 test('the overdue page shows who to chase', async ({ page }) => {
-    await page.route(`${API}/loans/overdue`, (route) =>
+    await page.route(`${API}/loans/overdue?*`, (route) =>
         route.fulfill({
-            headers: { 'access-control-allow-origin': '*' },
+            headers: {
+                'access-control-allow-origin': '*',
+                'access-control-expose-headers': 'X-Total-Count',
+                'x-total-count': '1',
+            },
             json: [{
                 loanId: 1, entranceId: 2, memberName: 'Late Reader', memberPhone: '0770000000', bookCopiesId: 3,
                 barcode, bookTitle: title, issueDate: '2026-01-01', dueDate: '2026-01-15', returnDate: null,

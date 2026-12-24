@@ -33,6 +33,18 @@ const AvailBadge = ({ available, total }: { available: number; total: number }) 
     )
 }
 
+// Narrow screens: the hidden columns are repeated under the title.
+// Columns: title, type, Dewey, language, year, copies, actions. Widths are left to the table.
+const narrowColumns = [
+    '[&_td]:w-auto!',
+    'max-xl:[&_th:nth-child(2)]:hidden max-xl:[&_td:nth-child(2):not([colspan])]:hidden',
+    'max-xl:[&_th:nth-child(3)]:hidden max-xl:[&_td:nth-child(3)]:hidden',
+    'max-xl:[&_th:nth-child(4)]:hidden max-xl:[&_td:nth-child(4)]:hidden',
+    'max-xl:[&_th:nth-child(5)]:hidden max-xl:[&_td:nth-child(5)]:hidden',
+    'max-md:[&_th:nth-child(6)]:hidden max-md:[&_td:nth-child(6)]:hidden',
+    'max-xl:[&_th]:px-2 max-xl:[&_td]:px-2',
+].join(' ')
+
 // ─── Component ────────────────────────────────────────────────────────────────
 export default function BooksPage() {
     const router = useRouter()
@@ -48,14 +60,16 @@ export default function BooksPage() {
 
     // ── Data
     const { data, isLoading, isFetching } = useBooks({
-        page: pageIndex,
-        pageSize,
-        search: debouncedQuery || undefined,
+        search: debouncedQuery.trim() || undefined,
     })
     const deleteBook = useDeleteBook()
 
+    // The API returns every match, so the pages are cut here.
     const books = data?.data ?? []
-    const total = data?.total ?? 0
+    const total = books.length
+    // Removing a book can leave the current page past the end.
+    const page = Math.min(pageIndex, Math.max(1, Math.ceil(total / pageSize)))
+    const rows = books.slice((page - 1) * pageSize, page * pageSize)
 
     // ── Handlers
     const onPaginationChange = useCallback((page: number) => setPageIndex(page), [])
@@ -75,8 +89,8 @@ export default function BooksPage() {
             header: 'Title',
             accessorKey: 'title',
             cell: ({ row }) => (
-                <div>
-                    <div className="font-medium text-gray-900 dark:text-white line-clamp-1">
+                <div className="break-words">
+                    <div className="font-medium text-gray-900 dark:text-white">
                         {row.original.title}
                     </div>
                     {row.original.isbn && (
@@ -84,6 +98,14 @@ export default function BooksPage() {
                             {row.original.isbn}
                         </div>
                     )}
+                    <div className="xl:hidden mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        {[row.original.bookType, row.original.languageName, row.original.publicationYear, row.original.deweyCaption]
+                            .filter(Boolean)
+                            .join(' · ')}
+                    </div>
+                    <div className="md:hidden mt-1">
+                        <AvailBadge available={row.original.availableCopies} total={row.original.totalCopies} />
+                    </div>
                 </div>
             ),
         },
@@ -128,11 +150,12 @@ export default function BooksPage() {
             header: '',
             id: 'actions',
             cell: ({ row }) => (
-                <div className="flex items-center gap-2 justify-end">
+                <div className="flex flex-col sm:flex-row items-center gap-2 justify-end">
                     <Button
                         size="sm"
                         variant="plain"
                         icon={<BsPencil />}
+                        aria-label={`Edit ${row.original.title}`}
                         onClick={() => router.push(`/books/${row.original.bookId}/edit`)}
                     />
                     <Button
@@ -140,6 +163,7 @@ export default function BooksPage() {
                         variant="plain"
                         className="text-red-500 hover:text-red-700"
                         icon={<BsTrash />}
+                        aria-label={`Delete ${row.original.title}`}
                         onClick={() => setDeleteTarget(row.original)}
                     />
                 </div>
@@ -151,7 +175,7 @@ export default function BooksPage() {
     return (
         <>
             <div className="flex flex-col gap-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h3 className="text-xl font-semibold">Books Catalogue</h3>
                         <p className="text-sm text-gray-500 mt-0.5">
@@ -184,10 +208,12 @@ export default function BooksPage() {
                     </div>
 
                     <DataTable
+                        className={narrowColumns}
                         columns={columns}
-                        data={books}
+                        data={rows}
                         loading={isLoading}
-                        pagingData={{ total, pageIndex, pageSize }}
+                        noData={!isLoading && rows.length === 0}
+                        pagingData={{ total, pageIndex: page, pageSize }}
                         onPaginationChange={onPaginationChange}
                         onSelectChange={onSelectChange}
                         onSort={onSort}

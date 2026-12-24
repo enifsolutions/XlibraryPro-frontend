@@ -373,7 +373,7 @@ function DataTable<T>(props: DataTableProps<T>) {
                     </TBody>
                 )}
             </Table>
-            <div className="flex items-center justify-between mt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mt-4">
                 <Pagination
                     pageSize={pageSize}
                     currentPage={pageIndex}

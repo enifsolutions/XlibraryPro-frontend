@@ -140,6 +140,9 @@ const EntityForm = ({ entity, row, colours, onClose }: {
     )
 }
 
+// Stays at the right edge of a wide table, so that editing needs no sideways scrolling.
+const actionColumn = 'w-20 sticky right-0 bg-white dark:bg-gray-800'
+
 const EntityPanel = ({ entity }: { entity: EntityDef }) => {
     const { data = [], isLoading, isError } = useMasterList(entity.resource)
     const { data: colourCodes = [] } = useColourCodes()
@@ -191,7 +194,7 @@ const EntityPanel = ({ entity }: { entity: EntityDef }) => {
                     <Table.THead>
                         <Table.Tr>
                             {columns.map((f) => <Table.Th key={f.key}>{f.label}</Table.Th>)}
-                            <Table.Th className="w-20" />
+                            <Table.Th className={actionColumn} />
                         </Table.Tr>
                     </Table.THead>
                     <Table.TBody>
@@ -200,7 +203,7 @@ const EntityPanel = ({ entity }: { entity: EntityDef }) => {
                                 {columns.map((f) => (
                                     <Table.Td key={f.key}><span className="text-sm">{display(f, row)}</span></Table.Td>
                                 ))}
-                                <Table.Td>
+                                <Table.Td className={actionColumn}>
                                     <div className="flex justify-end">
                                         <EditButton label={`Edit ${nameOf(entity, row)}`} onClick={() => setEditing(row)} />
                                     </div>

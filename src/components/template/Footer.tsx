@@ -2,7 +2,6 @@ import Container from '@/components/shared/Container'
 import classNames from '@/utils/classNames'
 import { APP_NAME } from '@/constants/app.constant'
 import { PAGE_CONTAINER_GUTTER_X } from '@/constants/theme.constant'
-import Link from 'next/link'
 
 export type FooterPageContainerType = 'gutterless' | 'contained'
 
@@ -19,23 +18,6 @@ const FooterContent = () => {
                 <span className="font-semibold">{`${APP_NAME}`}</span> All
                 rights reserved.
             </span>
-            <div className="">
-                <Link
-                    className="text-gray"
-                    href="/#"
-                    onClick={(e) => e.preventDefault()}
-                >
-                    Term & Conditions
-                </Link>
-                <span className="mx-2 text-muted"> | </span>
-                <Link
-                    className="text-gray"
-                    href="/#"
-                    onClick={(e) => e.preventDefault()}
-                >
-                    Privacy & Policy
-                </Link>
-            </div>
         </div>
     )
 }

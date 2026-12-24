@@ -1,9 +1,14 @@
+import { CredentialsSignin } from 'next-auth'
 import type { NextAuthConfig } from 'next-auth'
 import Credentials from 'next-auth/providers/credentials'
 import { apiLogin } from '@/server/auth/authApi'
 
 /** A web session lasts as long as the API's refresh token. */
 export const SESSION_SECONDS = 7 * 24 * 60 * 60
+
+class TooManyAttempts extends CredentialsSignin {
+    code = 'rate_limited'
+}
 
 export default {
     session: { strategy: 'jwt', maxAge: SESSION_SECONDS },
@@ -16,6 +21,9 @@ export default {
                 )
                 if (result.kind === 'unavailable') {
                     throw new Error('The sign-in service is not available')
+                }
+                if (result.kind === 'limited') {
+                    throw new TooManyAttempts()
                 }
                 if (result.kind === 'refused') {
                     return null

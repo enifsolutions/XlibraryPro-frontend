@@ -8,9 +8,10 @@ import Tabs from '@/components/ui/Tabs'
 import DataTable from '@/components/shared/DataTable'
 import { BsSearch, BsPlus, BsArrowReturnLeft, BsArrowRepeat, BsUpcScan } from 'react-icons/bs'
 import { useRouter } from 'next/navigation'
+import { useDebounce } from 'use-debounce'
 import ReturnLoanDialog, { fineNotice } from '@/components/library/ReturnLoanDialog'
 import { notify, reason } from '@/components/library/shared'
-import { useLoans, useRenewLoan, useReturnByBarcode } from '@/hooks/use-loans'
+import { useLoans, useLoanSummary, useRenewLoan, useReturnByBarcode } from '@/hooks/use-loans'
 import type { Loan } from '@/hooks/use-loans'
 import type { ColumnDef } from '@tanstack/react-table'
 
@@ -27,11 +28,11 @@ const statusStyles: Record<Status, string> = {
 }
 
 const tabs = [
-    { value: 'all',      label: 'All',      matches: () => true },
-    { value: 'active',   label: 'Active',   matches: (l: Loan) => statusOf(l) === 'Active' },
-    { value: 'overdue',  label: 'Overdue',  matches: (l: Loan) => statusOf(l) === 'Overdue' },
-    { value: 'returned', label: 'Returned', matches: (l: Loan) => statusOf(l) === 'Returned' },
-]
+    { value: 'all',      label: 'All',      status: undefined,  count: 'totalLoans' },
+    { value: 'active',   label: 'Active',   status: 'active',   count: 'activeLoans' },
+    { value: 'overdue',  label: 'Overdue',  status: 'overdue',  count: 'overdueLoans' },
+    { value: 'returned', label: 'Returned', status: 'returned', count: 'returnedLoans' },
+] as const
 
 const summaryStyles: Record<string, string> = {
     all:      'bg-gray-50 dark:bg-gray-700/30 text-gray-700 dark:text-gray-200',
@@ -121,19 +122,22 @@ const LoansPage = () => {
     const [pageSize, setPageSize] = useState(10)
     const [returnLoan, setReturnLoan] = useState<Loan | null>(null)
 
-    const { data: loans = [], isLoading, isError } = useLoans()
+    const [debouncedSearch] = useDebounce(search.trim(), 400)
+    const tab = tabs.find((t) => t.value === activeTab) ?? tabs[0]
+    const { data, isLoading, isError } = useLoans({
+        status: tab.status,
+        search: debouncedSearch || undefined,
+        page: pageIndex,
+        pageSize,
+    })
+    const { data: summary } = useLoanSummary()
     const renew = useRenewLoan()
 
-    const term = search.trim().toLowerCase()
-    const tab = tabs.find((t) => t.value === activeTab) ?? tabs[0]
-    const filtered = loans.filter((l) =>
-        tab.matches(l) &&
-        (!term || [l.memberName, l.bookTitle, l.barcode].some((v) => v?.toLowerCase().includes(term))),
-    )
-    // Returning a book can leave the current page past the end.
-    const page = Math.min(pageIndex, Math.max(1, Math.ceil(filtered.length / pageSize)))
-    const rows = filtered.slice((page - 1) * pageSize, page * pageSize)
-    const count = (value: string) => loans.filter(tabs.find((t) => t.value === value)!.matches).length
+    const rows = data?.loans ?? []
+    const total = data?.total ?? 0
+    // Returning a book can leave the current page past the end; the API then gives the last one.
+    const page = Math.min(pageIndex, Math.max(1, Math.ceil(total / pageSize)))
+    const count = (value: string) => summary?.[tabs.find((t) => t.value === value)!.count] ?? '–'
 
     const renewLoan = (loan: Loan) =>
         renew.mutate(loan.loanId, {
@@ -200,28 +204,36 @@ const LoansPage = () => {
                     ? 'Overdue loans cannot be renewed'
                     : loan.renewalCount >= loan.maxRenewals ? 'No renewals left' : ''
                 return (
-                    <div className="flex items-center gap-1 justify-end">
-                        {/* The title is on a wrapper: a disabled button shows no tooltip. */}
-                        <span title={blocked || `Renew (${loan.renewalCount} of ${loan.maxRenewals} used)`}>
+                    <div className="flex flex-col items-end gap-1">
+                        <div className="flex items-center gap-1 justify-end">
+                            {/* The title is on a wrapper: a disabled button shows no tooltip. */}
+                            <span title={blocked || `Renew (${loan.renewalCount} of ${loan.maxRenewals} used)`}>
+                                <button
+                                    type="button"
+                                    aria-label={`Renew ${loan.barcode}`}
+                                    disabled={!!blocked || renew.isPending}
+                                    className="p-1.5 rounded text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-500/10 transition-colors disabled:opacity-30 disabled:pointer-events-none"
+                                    onClick={() => renewLoan(loan)}
+                                >
+                                    <BsArrowRepeat className="w-4 h-4" />
+                                </button>
+                            </span>
                             <button
                                 type="button"
-                                aria-label={`Renew ${loan.barcode}`}
-                                disabled={!!blocked || renew.isPending}
-                                className="p-1.5 rounded text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-500/10 transition-colors disabled:opacity-30 disabled:pointer-events-none"
-                                onClick={() => renewLoan(loan)}
+                                aria-label={`Return ${loan.barcode}`}
+                                title="Return"
+                                className="p-1.5 rounded text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 transition-colors"
+                                onClick={() => setReturnLoan(loan)}
                             >
-                                <BsArrowRepeat className="w-4 h-4" />
+                                <BsArrowReturnLeft className="w-4 h-4" />
                             </button>
-                        </span>
-                        <button
-                            type="button"
-                            aria-label={`Return ${loan.barcode}`}
-                            title="Return"
-                            className="p-1.5 rounded text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 transition-colors"
-                            onClick={() => setReturnLoan(loan)}
-                        >
-                            <BsArrowReturnLeft className="w-4 h-4" />
-                        </button>
+                        </div>
+                        {/* Written out as well: a touch screen has no tooltips. */}
+                        {blocked && (
+                            <p data-testid="renew-reason" className="max-w-[7rem] text-right text-xs text-gray-500 dark:text-gray-400">
+                                {blocked}
+                            </p>
+                        )}
                     </div>
                 )
             },
@@ -304,7 +316,7 @@ const LoansPage = () => {
                                 data={rows}
                                 loading={isLoading}
                                 noData={!isLoading && rows.length === 0}
-                                pagingData={{ total: filtered.length, pageIndex: page, pageSize }}
+                                pagingData={{ total, pageIndex: page, pageSize }}
                                 onPaginationChange={setPageIndex}
                                 onSelectChange={(size) => { setPageSize(size); setPageIndex(1) }}
                             />

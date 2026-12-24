@@ -243,6 +243,18 @@ const ConfirmDelete = ({ copy, onClose }: { copy: BookCopy; onClose: () => void 
     )
 }
 
+// Narrow screens: the hidden columns are repeated under the barcode.
+// Columns: barcode, book, status, shelf, condition, acquired, actions.
+const narrowColumns = [
+    '[&_td]:w-auto!',
+    'max-md:[&_th:nth-child(2)]:hidden max-md:[&_td:nth-child(2)]:hidden',
+    'max-md:[&_th:nth-child(3)]:hidden max-md:[&_td:nth-child(3)]:hidden',
+    'max-xl:[&_th:nth-child(4)]:hidden max-xl:[&_td:nth-child(4)]:hidden',
+    'max-xl:[&_th:nth-child(5)]:hidden max-xl:[&_td:nth-child(5)]:hidden',
+    'max-xl:[&_th:nth-child(6)]:hidden max-xl:[&_td:nth-child(6)]:hidden',
+    'max-xl:[&_th]:px-2 max-xl:[&_td]:px-2',
+].join(' ')
+
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 const BookCopiesPage = () => {
@@ -291,9 +303,24 @@ const BookCopiesPage = () => {
             accessorKey: 'barcode',
             enableSorting: false,
             cell: ({ row }) => (
-                <span className="font-mono text-sm font-medium text-blue-600 dark:text-blue-400">
-                    {row.original.barcode ?? '—'}
-                </span>
+                <div className="break-all">
+                    <span className="font-mono text-sm font-medium text-blue-600 dark:text-blue-400">
+                        {row.original.barcode ?? '—'}
+                    </span>
+                    <div className="xl:hidden mt-1 space-y-1 break-words text-xs text-gray-500 dark:text-gray-400">
+                        {row.original.acquisitionDate && <p>Acquired {row.original.acquisitionDate}</p>}
+                        {row.original.purchasePrice != null && <p>Rs {row.original.purchasePrice.toFixed(2)}</p>}
+                        <p className="md:hidden text-sm text-gray-700 dark:text-gray-200">{row.original.bookTitle}</p>
+                        <p>
+                            {[row.original.shelfLocation, row.original.shelfType, row.original.condition]
+                                .filter(Boolean)
+                                .join(' · ')}
+                        </p>
+                        <p className="md:hidden">
+                            <StatusPill status={row.original.bookStatus} />
+                        </p>
+                    </div>
+                </div>
             ),
         },
         {
@@ -453,6 +480,7 @@ const BookCopiesPage = () => {
                         </p>
                     ) : (
                         <DataTable
+                            className={narrowColumns}
                             columns={columns}
                             data={rows}
                             loading={isLoading}

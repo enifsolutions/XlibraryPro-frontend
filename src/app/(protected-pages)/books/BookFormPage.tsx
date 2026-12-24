@@ -221,15 +221,16 @@ export default function BookFormPage({ bookId }: BookFormPageProps) {
     return (
         <div>
             {/* Top bar */}
-            <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+                <div className="flex items-center gap-3 min-w-0 break-words">
                     <Button
                         variant="plain"
                         size="sm"
                         icon={<BsChevronLeft />}
+                        aria-label="Back"
                         onClick={() => router.back()}
                     />
-                    <div>
+                    <div className="min-w-0">
                         <h3 className="text-xl font-semibold">
                             {isEdit ? 'Edit Book' : 'Add New Book'}
                         </h3>

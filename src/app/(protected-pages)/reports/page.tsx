@@ -6,6 +6,7 @@ import { LoadState } from '@/components/library/shared'
 import { COLORS } from '@/constants/chart.constant'
 import { BsArrowUpRight, BsArrowDownRight } from 'react-icons/bs'
 import { rupees } from '@/hooks/use-fines'
+import plural from '@/utils/plural'
 import {
     monthName,
     useBooksByType,
@@ -215,7 +216,7 @@ const ReportsPage = () => {
                                         plotOptions: {
                                             bar: { horizontal: true, borderRadius: 4, borderRadiusApplication: 'end' },
                                         },
-                                        tooltip: { y: { formatter: (v: number) => `${v} loans` } },
+                                        tooltip: { y: { formatter: (v: number) => plural(v, 'loan') } },
                                     }}
                                 />
                                 {/* Titles are listed here: on the axis they would be cut off on a phone. */}
