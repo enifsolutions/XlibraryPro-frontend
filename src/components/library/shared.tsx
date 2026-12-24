@@ -15,6 +15,13 @@ export const notify = (type: 'success' | 'danger', title: string, message: strin
         { placement: 'top-end' },
     )
 
+/** The API says why it refused; anything else gets a general message. */
+export const reason = (error: unknown, fallback: string) => {
+    const errors = (error as { response?: { data?: { errors?: Record<string, string[]> } } })
+        ?.response?.data?.errors
+    return errors ? Object.values(errors).flat().join(' ') : fallback
+}
+
 /**
  * Props for a Select inside a Dialog. The menu is drawn on the body, above the overlay,
  * and opens upwards when there is no room below. Only call once the dialog is open.

@@ -12,7 +12,7 @@ import Select from '@/components/ui/Select'
 import Dialog from '@/components/ui/Dialog'
 import { Form, FormItem } from '@/components/ui/Form'
 import DataTable from '@/components/shared/DataTable'
-import { EditButton, dialogSelectProps, notify } from '@/components/library/shared'
+import { EditButton, dialogSelectProps, notify, reason } from '@/components/library/shared'
 import { useBooks, useBookCopies, useSaveBookCopy, useDeleteBookCopy } from '@/hooks/use-books'
 import type { BookCopy } from '@/hooks/use-books'
 import { useBookStatuses, useShelfTypes } from '@/hooks/use-master-data'
@@ -22,13 +22,6 @@ type Option = { value: string; label: string }
 
 const conditions = ['New', 'Good', 'Fair', 'Poor', 'Damaged']
 const conditionOptions = conditions.map((c) => ({ value: c, label: c }))
-
-/** The API says why it refused; anything else gets a general message. */
-const reason = (error: unknown, fallback: string) => {
-    const errors = (error as { response?: { data?: { errors?: Record<string, string[]> } } })
-        ?.response?.data?.errors
-    return errors ? Object.values(errors).flat().join(' ') : fallback
-}
 
 const statusStyles: Record<string, string> = {
     Available: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300',

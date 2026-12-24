@@ -63,6 +63,9 @@ export const loansApi = {
     issue:     (data: unknown)   => ApiService.fetchData({ url: '/loans',              method: 'post', data }),
     return:    (id: string)      => ApiService.fetchData({ url: `/loans/${id}/return`, method: 'post' }),
     renew:     (id: string)      => ApiService.fetchData({ url: `/loans/${id}/renew`,  method: 'post' }),
+    returnByBarcode: (barcode: string) => ApiService.fetchData({ url: '/loans/return',           method: 'post', data: { barcode } }),
+    getBorrower:     (id: string)      => ApiService.fetchData({ url: `/loans/borrower/${id}`,   method: 'get' }),
+    getNewDueDate:   ()                => ApiService.fetchData({ url: '/loans/due-date',         method: 'get' }),
 }
 
 // ─── Fines ────────────────────────────────────────────────────────────────────
