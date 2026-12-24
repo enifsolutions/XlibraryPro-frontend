@@ -18,12 +18,15 @@ export const onSignInWithCredentials = async (
     } catch (error) {
         if (error instanceof AuthError) {
             /** Customize error message based on AuthError */
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            switch ((error.type as any).type) {
+            switch (error.type) {
                 case 'CredentialsSignin':
-                    return { error: 'Invalid credentials!' }
+                    return {
+                        error: 'Wrong email or password. After 5 wrong tries the account is locked for 15 minutes.',
+                    }
                 default:
-                    return { error: 'Something went wrong!' }
+                    return {
+                        error: 'Sign-in is not available. Try again shortly.',
+                    }
             }
         }
         throw error

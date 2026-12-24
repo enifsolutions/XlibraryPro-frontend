@@ -125,25 +125,13 @@ export const reportsApi = {
 
 // ─── Upload ───────────────────────────────────────────────────────────────────
 export const uploadApi = {
-    image: (file: File | Blob, folder = 'images', filename?: string) => {
+    // The API names the file itself and takes its type from the content.
+    image: (file: File | Blob, folder: 'covers' = 'covers') => {
         const formData = new FormData()
         formData.append('file', file)
         const params = new URLSearchParams({ folder })
-        if (filename) params.set('filename', filename)
         return ApiService.fetchData({
             url:     `/upload/image?${params}`,
-            method:  'post',
-            data:    formData,
-            headers: { 'Content-Type': 'multipart/form-data' },
-        })
-    },
-    file: (file: File | Blob, folder = 'documents', filename?: string) => {
-        const formData = new FormData()
-        formData.append('file', file)
-        const params = new URLSearchParams({ folder })
-        if (filename) params.set('filename', filename)
-        return ApiService.fetchData({
-            url:     `/upload/file?${params}`,
             method:  'post',
             data:    formData,
             headers: { 'Content-Type': 'multipart/form-data' },

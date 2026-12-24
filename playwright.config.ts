@@ -13,7 +13,8 @@ export default defineConfig({
     expect: { timeout: 15_000 },
     use: {
         baseURL: 'http://localhost:3130',
-        trace: 'retain-on-failure',
+        // A trace would hold the typed password and the access tokens.
+        trace: 'off',
     },
     projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
 })

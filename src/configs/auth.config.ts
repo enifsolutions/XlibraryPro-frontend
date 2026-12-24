@@ -1,57 +1,58 @@
 import type { NextAuthConfig } from 'next-auth'
-import validateCredential from '../server/actions/user/validateCredential'
 import Credentials from 'next-auth/providers/credentials'
-import Github from 'next-auth/providers/github'
-import Google from 'next-auth/providers/google'
+import { apiLogin } from '@/server/auth/authApi'
 
-import type { SignInCredential } from '@/@types/auth'
+/** A web session lasts as long as the API's refresh token. */
+export const SESSION_SECONDS = 7 * 24 * 60 * 60
 
 export default {
+    session: { strategy: 'jwt', maxAge: SESSION_SECONDS },
     providers: [
-        Github({
-            clientId: process.env.GITHUB_AUTH_CLIENT_ID,
-            clientSecret: process.env.GITHUB_AUTH_CLIENT_SECRET,
-        }),
-        Google({
-            clientId: process.env.GOOGLE_AUTH_CLIENT_ID,
-            clientSecret: process.env.GOOGLE_AUTH_CLIENT_SECRET,
-        }),
         Credentials({
             async authorize(credentials) {
-                /** validate credentials from backend here */
-                const user = await validateCredential(
-                    credentials as SignInCredential,
+                const result = await apiLogin(
+                    String(credentials?.email ?? ''),
+                    String(credentials?.password ?? ''),
                 )
-                if (!user) {
+                if (result.kind === 'unavailable') {
+                    throw new Error('The sign-in service is not available')
+                }
+                if (result.kind === 'refused') {
                     return null
                 }
+                const { user, accessToken, expiresIn, refreshToken } =
+                    result.auth
                 return {
-                    id: user.id,
-                    name: user.userName,
+                    id: String(user.id),
+                    name: user.name,
                     email: user.email,
-                    image: user.avatar,
-                    authority: user.authority,
+                    authority: user.permissions,
+                    accessToken,
+                    accessExpires: Date.now() + expiresIn * 1000,
+                    refreshToken,
                 }
             },
         }),
     ],
     callbacks: {
+        // Keeps what the sign-in returned in the encrypted, httpOnly session cookie.
         async jwt({ token, user }) {
-            // Persist the authority to the token right after signin
             if (user) {
                 token.authority = user.authority
+                token.accessToken = user.accessToken
+                token.accessExpires = user.accessExpires
+                token.refreshToken = user.refreshToken
             }
             return token
         },
+        // No tokens here: this session is also written into pages.
         async session({ session, token }) {
-            // Send properties to the client
             return {
                 ...session,
                 user: {
                     ...session.user,
                     id: token.sub,
-                    /** Uncomment this if you want to enable role based access */
-                    // authority: token.authority,
+                    authority: token.authority,
                 },
             }
         },
