@@ -1,384 +1,315 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState } from 'react'
+import { useForm, Controller } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+import { BsSearch, BsPlus, BsTrash, BsUpcScan, BsBookHalf } from 'react-icons/bs'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
 import Select from '@/components/ui/Select'
 import Dialog from '@/components/ui/Dialog'
 import { Form, FormItem } from '@/components/ui/Form'
-import DataTable, { OnSortParam } from '@/components/shared/DataTable'
-import {
-    BsSearch, BsPlus, BsPencil, BsTrash,
-    BsUpcScan, BsBookHalf, BsExclamationTriangle,
-} from 'react-icons/bs'
+import DataTable from '@/components/shared/DataTable'
+import { EditButton, dialogSelectProps, notify } from '@/components/library/shared'
+import { useBooks, useBookCopies, useSaveBookCopy, useDeleteBookCopy } from '@/hooks/use-books'
+import type { BookCopy } from '@/hooks/use-books'
+import { useBookStatuses, useShelfTypes } from '@/hooks/use-master-data'
 import type { ColumnDef } from '@tanstack/react-table'
 
-// ─── Types — aligned with tblbook_copies ─────────────────────────────────────
+type Option = { value: string; label: string }
 
-type BookCopy = {
-    bookCopiesId: string
-    barcodeId: string          // tblbook_copies.barcode_id
-    bookId: string             // FK → tblbook
-    bookTitle: string          // populated
-    bookType: string           // populated
-    bookStatusId: string       // FK → tblBook_status
-    bookStatus: string         // populated
-    shelfTypeId?: string       // FK → tblShelf_type
-    shelfType?: string         // populated
-    shelfLocation?: string     // tblbook_copies.shelf_location
-    acquisitionDate?: string   // tblbook_copies.acquisition_date
-    condition?: string         // tblbook_copies.condition
-    notes?: string             // tblbook_copies.notes
+const conditions = ['New', 'Good', 'Fair', 'Poor', 'Damaged']
+const conditionOptions = conditions.map((c) => ({ value: c, label: c }))
+
+/** The API says why it refused; anything else gets a general message. */
+const reason = (error: unknown, fallback: string) => {
+    const errors = (error as { response?: { data?: { errors?: Record<string, string[]> } } })
+        ?.response?.data?.errors
+    return errors ? Object.values(errors).flat().join(' ') : fallback
 }
 
-// ─── Static options (replace with API) ───────────────────────────────────────
-
-const bookOptions = [
-    { value:'1', label:"Harry Potter & the Sorcerer's Stone" },
-    { value:'2', label:'Clean Code' },
-    { value:'3', label:'Atomic Habits' },
-    { value:'4', label:'The Alchemist' },
-    { value:'5', label:'Sapiens' },
-    { value:'6', label:'Rich Dad Poor Dad' },
-    { value:'7', label:'1984' },
-]
-
-const bookStatusOptions = [
-    { value:'1', label:'Available' },
-    { value:'2', label:'Issued' },
-    { value:'3', label:'Lost' },
-    { value:'4', label:'Damaged' },
-    { value:'5', label:'Under Repair' },
-]
-
-const shelfTypeOptions = [
-    { value:'1', label:'General' },
-    { value:'2', label:'Reference' },
-    { value:'3', label:'Periodical' },
-    { value:'4', label:'Reserved' },
-]
-
-const conditionOptions = [
-    { value:'Good', label:'Good' },
-    { value:'Fair', label:'Fair' },
-    { value:'Poor', label:'Poor' },
-    { value:'Damaged', label:'Damaged' },
-]
-
-// ─── Mock data ────────────────────────────────────────────────────────────────
-
-const mockCopies: BookCopy[] = [
-    { bookCopiesId:'1',  barcodeId:'BC001', bookId:'1', bookTitle:"Harry Potter & the Sorcerer's Stone", bookType:'Fiction',     bookStatusId:'1', bookStatus:'Available',   shelfTypeId:'1', shelfType:'General',   shelfLocation:'A-12', acquisitionDate:'2024-01-10', condition:'Good' },
-    { bookCopiesId:'2',  barcodeId:'BC002', bookId:'2', bookTitle:'Clean Code',                          bookType:'Non-Fiction', bookStatusId:'2', bookStatus:'Issued',      shelfTypeId:'1', shelfType:'General',   shelfLocation:'B-05', acquisitionDate:'2024-01-10', condition:'Good' },
-    { bookCopiesId:'3',  barcodeId:'BC003', bookId:'3', bookTitle:'Atomic Habits',                       bookType:'Non-Fiction', bookStatusId:'1', bookStatus:'Available',   shelfTypeId:'1', shelfType:'General',   shelfLocation:'C-08', acquisitionDate:'2024-02-01', condition:'Good' },
-    { bookCopiesId:'4',  barcodeId:'BC004', bookId:'4', bookTitle:'The Alchemist',                       bookType:'Fiction',     bookStatusId:'1', bookStatus:'Available',   shelfTypeId:'1', shelfType:'General',   shelfLocation:'A-20', acquisitionDate:'2024-02-01', condition:'Fair' },
-    { bookCopiesId:'5',  barcodeId:'BC005', bookId:'6', bookTitle:'Rich Dad Poor Dad',                   bookType:'Non-Fiction', bookStatusId:'2', bookStatus:'Issued',      shelfTypeId:'1', shelfType:'General',   shelfLocation:'D-03', acquisitionDate:'2024-02-15', condition:'Good' },
-    { bookCopiesId:'6',  barcodeId:'BC006', bookId:'5', bookTitle:'Sapiens',                             bookType:'Non-Fiction', bookStatusId:'1', bookStatus:'Available',   shelfTypeId:'1', shelfType:'General',   shelfLocation:'C-12', acquisitionDate:'2024-03-01', condition:'Good' },
-    { bookCopiesId:'7',  barcodeId:'BC007', bookId:'7', bookTitle:'1984',                                bookType:'Fiction',     bookStatusId:'2', bookStatus:'Issued',      shelfTypeId:'2', shelfType:'Reference', shelfLocation:'E-01', acquisitionDate:'2024-03-01', condition:'Fair' },
-    { bookCopiesId:'8',  barcodeId:'BC008', bookId:'1', bookTitle:"Harry Potter & the Sorcerer's Stone", bookType:'Fiction',     bookStatusId:'1', bookStatus:'Available',   shelfTypeId:'1', shelfType:'General',   shelfLocation:'A-13', acquisitionDate:'2024-03-15', condition:'Good' },
-    { bookCopiesId:'9',  barcodeId:'BC009', bookId:'3', bookTitle:'Atomic Habits',                       bookType:'Non-Fiction', bookStatusId:'4', bookStatus:'Damaged',     shelfTypeId:'1', shelfType:'General',   shelfLocation:'C-09', acquisitionDate:'2024-04-01', condition:'Poor' },
-    { bookCopiesId:'10', barcodeId:'BC010', bookId:'2', bookTitle:'Clean Code',                          bookType:'Non-Fiction', bookStatusId:'5', bookStatus:'Under Repair', shelfTypeId:'1', shelfType:'General',  shelfLocation:'B-06', acquisitionDate:'2024-04-01', condition:'Damaged' },
-]
-
-// ─── Status pill ──────────────────────────────────────────────────────────────
-
-const StatusPill = ({ status }: { status: string }) => {
-    const styles: Record<string, string> = {
-        'Available':    'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300',
-        'Issued':       'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300',
-        'Damaged':      'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300',
-        'Lost':         'bg-gray-100 text-gray-600 dark:bg-gray-500/20 dark:text-gray-400',
-        'Under Repair': 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300',
-    }
-    return (
-        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${styles[status] ?? styles['Lost']}`}>
-            {status}
-        </span>
-    )
+const statusStyles: Record<string, string> = {
+    Available: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300',
+    Issued:    'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300',
+    Damaged:   'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300',
 }
 
-// ─── Condition pill ───────────────────────────────────────────────────────────
+const StatusPill = ({ status }: { status: string | null }) => (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${statusStyles[status ?? ''] ?? 'bg-gray-100 text-gray-600 dark:bg-gray-500/20 dark:text-gray-400'}`}>
+        {status ?? 'No status'}
+    </span>
+)
 
-const ConditionPill = ({ condition }: { condition?: string }) => {
-    if (!condition) return <span className="text-gray-400 text-sm">—</span>
-    const styles: Record<string, string> = {
-        'Good':    'text-emerald-600 dark:text-emerald-400',
-        'Fair':    'text-amber-600 dark:text-amber-400',
-        'Poor':    'text-orange-600 dark:text-orange-400',
-        'Damaged': 'text-red-600 dark:text-red-400',
-    }
-    return (
-        <span className={`text-sm font-medium ${styles[condition] ?? 'text-gray-500'}`}>
-            {condition}
-        </span>
-    )
+const conditionStyles: Record<string, string> = {
+    New:     'text-emerald-600 dark:text-emerald-400',
+    Good:    'text-emerald-600 dark:text-emerald-400',
+    Fair:    'text-amber-600 dark:text-amber-400',
+    Poor:    'text-orange-600 dark:text-orange-400',
+    Damaged: 'text-red-600 dark:text-red-400',
 }
 
-// ─── Copy form dialog ─────────────────────────────────────────────────────────
+// ─── Copy form ────────────────────────────────────────────────────────────────
 
-type CopyFormState = {
-    bookId: { value: string; label: string } | null
-    barcodeId: string
-    bookStatusId: { value: string; label: string } | null
-    shelfTypeId: { value: string; label: string } | null
-    shelfLocation: string
-    acquisitionDate: string
-    condition: { value: string; label: string } | null
-    notes: string
-}
+const today = () => new Date().toLocaleDateString('en-CA')
 
-const emptyForm: CopyFormState = {
-    bookId: null,
-    barcodeId: '',
-    bookStatusId: { value:'1', label:'Available' },
-    shelfTypeId: { value:'1', label:'General' },
-    shelfLocation: '',
-    acquisitionDate: '',
-    condition: { value:'Good', label:'Good' },
-    notes: '',
-}
+const copySchema = z.object({
+    bookId:          z.string().min(1, 'Book is required'),
+    barcode:         z.string().trim().min(1, 'Barcode is required').max(100, 'At most 100 characters'),
+    bookStatusId:    z.string().min(1, 'Status is required'),
+    condition:       z.string().min(1, 'Condition is required'),
+    shelfTypeId:     z.string(),
+    shelfLocation:   z.string().max(100, 'At most 100 characters'),
+    acquisitionDate: z.string().refine((v) => !v || v <= today(), 'Cannot be in the future'),
+    purchasePrice:   z.string().refine(
+        (v) => !v || (Number(v) >= 0 && Number(v) <= 99_999_999.99),
+        'Enter an amount of 0 or more',
+    ),
+    notes:           z.string(),
+})
 
-const CopyDialog = ({
-    isOpen,
-    editCopy,
-    onClose,
-}: {
-    isOpen: boolean
-    editCopy: BookCopy | null
+type CopyFormValues = z.infer<typeof copySchema>
+
+const CopyForm = ({ copy, initialBookId, books, statuses, shelfTypes, onClose }: {
+    copy: BookCopy | null
+    initialBookId: string
+    books: Option[]
+    statuses: Option[]
+    shelfTypes: Option[]
     onClose: () => void
 }) => {
-    const isEdit = !!editCopy
-
-    const [form, setForm] = useState<CopyFormState>(() =>
-        editCopy ? {
-            bookId:          bookOptions.find((o) => o.value === editCopy.bookId)
-                                ? { value: editCopy.bookId, label: editCopy.bookTitle }
-                                : null,
-            barcodeId:       editCopy.barcodeId,
-            bookStatusId:    { value: editCopy.bookStatusId, label: editCopy.bookStatus },
-            shelfTypeId:     editCopy.shelfTypeId
-                                ? { value: editCopy.shelfTypeId, label: editCopy.shelfType ?? '' }
-                                : null,
-            shelfLocation:   editCopy.shelfLocation ?? '',
-            acquisitionDate: editCopy.acquisitionDate ?? '',
-            condition:       editCopy.condition
-                                ? { value: editCopy.condition, label: editCopy.condition }
-                                : null,
-            notes:           editCopy.notes ?? '',
-        } : emptyForm
+    const save = useSaveBookCopy()
+    const available = statuses.find((s) => s.label === 'Available')?.value ?? ''
+    // Only a loan issues a copy, and the status of a copy on loan is fixed.
+    const statusOptions = statuses.filter(
+        (s) => s.label !== 'Issued' || s.value === String(copy?.bookStatusId),
     )
 
-    const set = (key: keyof CopyFormState, val: unknown) =>
-        setForm((prev) => ({ ...prev, [key]: val }))
+    const { register, control, handleSubmit, formState: { errors } } = useForm<CopyFormValues>({
+        resolver: zodResolver(copySchema),
+        defaultValues: {
+            bookId:          copy ? String(copy.bookId) : initialBookId,
+            barcode:         copy?.barcode ?? '',
+            bookStatusId:    copy ? String(copy.bookStatusId ?? '') : available,
+            condition:       copy ? (conditions.includes(copy.condition ?? '') ? copy.condition! : '') : 'Good',
+            shelfTypeId:     copy?.shelfTypeId ? String(copy.shelfTypeId) : '',
+            shelfLocation:   copy?.shelfLocation ?? '',
+            acquisitionDate: copy?.acquisitionDate ?? '',
+            purchasePrice:   copy?.purchasePrice != null ? String(copy.purchasePrice) : '',
+            notes:           copy?.notes ?? '',
+        },
+    })
 
-    const handleClose = () => {
-        setForm(emptyForm)
-        onClose()
-    }
+    const onSubmit = handleSubmit((values) => {
+        save.mutate(
+            {
+                id: copy?.bookCopiesId,
+                payload: {
+                    bookId:          Number(values.bookId),
+                    barcode:         values.barcode,
+                    bookStatusId:    Number(values.bookStatusId),
+                    condition:       values.condition,
+                    shelfTypeId:     values.shelfTypeId ? Number(values.shelfTypeId) : undefined,
+                    shelfLocation:   values.shelfLocation || undefined,
+                    acquisitionDate: values.acquisitionDate || undefined,
+                    purchasePrice:   values.purchasePrice ? Number(values.purchasePrice) : undefined,
+                    notes:           values.notes || undefined,
+                },
+            },
+            {
+                onSuccess: () => {
+                    notify('success', copy ? 'Copy Updated' : 'Copy Added', 'The copy was saved.')
+                    onClose()
+                },
+                onError: (error) => notify('danger', 'Error', reason(error, 'Could not save the copy.')),
+            },
+        )
+    })
+
+    const select = (
+        name: 'bookId' | 'bookStatusId' | 'condition' | 'shelfTypeId',
+        label: string,
+        options: Option[],
+        props: { isDisabled?: boolean; isClearable?: boolean } = {},
+    ) => (
+        <Controller
+            name={name}
+            control={control}
+            render={({ field }) => (
+                <Select
+                    {...dialogSelectProps()}
+                    {...props}
+                    instanceId={`copy-${name}`}
+                    aria-label={label}
+                    placeholder={`Select ${label.toLowerCase()}`}
+                    options={options}
+                    value={options.find((o) => o.value === field.value) ?? null}
+                    onChange={(option) => field.onChange(option?.value ?? '')}
+                />
+            )}
+        />
+    )
 
     return (
-        <Dialog isOpen={isOpen} onClose={handleClose} width={520}>
-            <div className="p-6 overflow-y-auto max-h-[85vh]">
-                {/* Header */}
-                <div className="flex items-start gap-3 mb-5">
-                    <div className="w-10 h-10 rounded-lg bg-blue-100 dark:bg-blue-500/20 flex items-center justify-center flex-shrink-0">
-                        <BsBookHalf className="w-5 h-5 text-blue-600" />
-                    </div>
-                    <div>
-                        <h5 className="font-semibold">{isEdit ? 'Edit Book Copy' : 'Add Book Copy'}</h5>
-                        <p className="text-sm text-gray-500 mt-0.5">
-                            {isEdit ? `Barcode: ${editCopy.barcodeId}` : 'Register a new physical copy'}
-                        </p>
-                    </div>
+        <form noValidate className="p-6" onSubmit={onSubmit}>
+            <div className="flex items-start gap-3 mb-4">
+                <div className="w-10 h-10 rounded-lg bg-blue-100 dark:bg-blue-500/20 flex items-center justify-center flex-shrink-0">
+                    <BsBookHalf className="w-5 h-5 text-blue-600" />
                 </div>
-
-                <Form>
-                    {/* Book */}
-                    <FormItem label="Book" className="mb-3">
-                        <Select
-                            placeholder="Select book"
-                            options={bookOptions}
-                            value={form.bookId}
-                            onChange={(v) => set('bookId', v)}
-                            isDisabled={isEdit} // can't change book on existing copy
-                        />
-                        {isEdit && (
-                            <p className="text-xs text-gray-400 mt-1">
-                                Book cannot be changed on an existing copy
-                            </p>
-                        )}
-                    </FormItem>
-
-                    {/* Barcode */}
-                    <FormItem label="Barcode" className="mb-3">
-                        <Input
-                            prefix={<BsUpcScan className="text-gray-400 w-4 h-4" />}
-                            placeholder="e.g. BC011"
-                            value={form.barcodeId}
-                            onChange={(e) => set('barcodeId', e.target.value)}
-                            disabled={isEdit} // barcode is immutable after creation
-                        />
-                        {isEdit && (
-                            <p className="text-xs text-gray-400 mt-1">
-                                Barcode cannot be changed after creation
-                            </p>
-                        )}
-                    </FormItem>
-
-                    {/* Status + Condition */}
-                    <div className="grid grid-cols-2 gap-3 mb-3">
-                        <FormItem label="Status">
-                            <Select
-                                placeholder="Select status"
-                                options={bookStatusOptions}
-                                value={form.bookStatusId}
-                                onChange={(v) => set('bookStatusId', v)}
-                            />
-                        </FormItem>
-                        <FormItem label="Condition">
-                            <Select
-                                placeholder="Select condition"
-                                options={conditionOptions}
-                                value={form.condition}
-                                onChange={(v) => set('condition', v)}
-                            />
-                        </FormItem>
-                    </div>
-
-                    {/* Shelf type + location */}
-                    <div className="grid grid-cols-2 gap-3 mb-3">
-                        <FormItem label="Shelf Type">
-                            <Select
-                                placeholder="Select shelf type"
-                                options={shelfTypeOptions}
-                                value={form.shelfTypeId}
-                                onChange={(v) => set('shelfTypeId', v)}
-                            />
-                        </FormItem>
-                        <FormItem label="Shelf Location">
-                            <Input
-                                placeholder="e.g. A-12"
-                                value={form.shelfLocation}
-                                onChange={(e) => set('shelfLocation', e.target.value)}
-                            />
-                        </FormItem>
-                    </div>
-
-                    {/* Acquisition date */}
-                    <FormItem label="Acquisition Date" className="mb-3">
-                        <Input
-                            type="date"
-                            value={form.acquisitionDate}
-                            onChange={(e) => set('acquisitionDate', e.target.value)}
-                        />
-                    </FormItem>
-
-                    {/* Notes */}
-                    <FormItem label="Notes">
-                        <Input
-                            textArea
-                            rows={2}
-                            placeholder="Any notes about this copy"
-                            value={form.notes}
-                            onChange={(e) => set('notes', e.target.value)}
-                        />
-                    </FormItem>
-                </Form>
-
-                <div className="flex justify-end gap-2 mt-5">
-                    <Button variant="plain" type="button" onClick={handleClose}>Cancel</Button>
-                    <Button variant="solid" type="button" onClick={handleClose}>
-                        {isEdit ? 'Update Copy' : 'Add Copy'}
-                    </Button>
+                <div>
+                    <h5 className="font-semibold">{copy ? 'Edit Book Copy' : 'Add Book Copy'}</h5>
+                    <p className="text-sm text-gray-500 mt-0.5">
+                        {copy ? 'The book and the barcode cannot be changed' : 'Register a new physical copy'}
+                    </p>
                 </div>
             </div>
-        </Dialog>
+
+            <Form containerClassName="flex flex-col gap-1 max-h-[55vh] overflow-y-auto px-1">
+                <FormItem label="Book" asterisk invalid={!!errors.bookId} errorMessage={errors.bookId?.message}>
+                    {select('bookId', 'Book', books, { isDisabled: !!copy })}
+                </FormItem>
+                <FormItem label="Barcode" asterisk invalid={!!errors.barcode} errorMessage={errors.barcode?.message}>
+                    <Input
+                        prefix={<BsUpcScan className="text-gray-400 w-4 h-4" />}
+                        aria-label="Barcode"
+                        placeholder="Scan or type the barcode"
+                        readOnly={!!copy}
+                        {...register('barcode')}
+                    />
+                </FormItem>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
+                    <FormItem label="Status" asterisk invalid={!!errors.bookStatusId} errorMessage={errors.bookStatusId?.message}>
+                        {select('bookStatusId', 'Status', statusOptions, { isDisabled: copy?.hasOpenLoan })}
+                    </FormItem>
+                    <FormItem label="Condition" asterisk invalid={!!errors.condition} errorMessage={errors.condition?.message}>
+                        {select('condition', 'Condition', conditionOptions)}
+                    </FormItem>
+                    <FormItem label="Shelf Type">
+                        {select('shelfTypeId', 'Shelf type', shelfTypes, { isClearable: true })}
+                    </FormItem>
+                    <FormItem label="Shelf Location" invalid={!!errors.shelfLocation} errorMessage={errors.shelfLocation?.message}>
+                        <Input aria-label="Shelf location" placeholder="e.g. A-12" {...register('shelfLocation')} />
+                    </FormItem>
+                    <FormItem label="Acquisition Date" invalid={!!errors.acquisitionDate} errorMessage={errors.acquisitionDate?.message}>
+                        <Input type="date" aria-label="Acquisition date" max={today()} {...register('acquisitionDate')} />
+                    </FormItem>
+                    <FormItem label="Purchase Price (Rs)" invalid={!!errors.purchasePrice} errorMessage={errors.purchasePrice?.message}>
+                        <Input type="number" min={0} step="0.01" aria-label="Purchase price" {...register('purchasePrice')} />
+                    </FormItem>
+                </div>
+                <FormItem label="Notes">
+                    <Input textArea rows={2} aria-label="Notes" placeholder="Any notes about this copy" {...register('notes')} />
+                </FormItem>
+            </Form>
+
+            <div className="flex justify-end gap-2 mt-5">
+                <Button variant="plain" type="button" onClick={onClose}>Cancel</Button>
+                <Button variant="solid" type="submit" loading={save.isPending}>
+                    {copy ? 'Update Copy' : 'Save Copy'}
+                </Button>
+            </div>
+        </form>
     )
 }
 
-// ─── Confirm delete ───────────────────────────────────────────────────────────
+// ─── Confirm removal ──────────────────────────────────────────────────────────
 
-const ConfirmDelete = ({
-    isOpen, barcode, onConfirm, onClose,
-}: { isOpen: boolean; barcode: string; onConfirm: () => void; onClose: () => void }) => (
-    <Dialog isOpen={isOpen} onClose={onClose} width={400}>
-        <div className="p-6 text-center">
-            <div className="w-12 h-12 rounded-full bg-red-100 dark:bg-red-500/20 flex items-center justify-center mx-auto mb-4">
-                <BsExclamationTriangle className="w-5 h-5 text-red-600" />
-            </div>
-            <h5 className="font-semibold mb-1">Delete copy</h5>
+const ConfirmDelete = ({ copy, onClose }: { copy: BookCopy; onClose: () => void }) => {
+    const remove = useDeleteBookCopy()
+
+    const confirm = () =>
+        remove.mutate(copy.bookCopiesId, {
+            onSuccess: () => {
+                notify('success', 'Copy Removed', 'The copy was removed.')
+                onClose()
+            },
+            onError: (error) => notify('danger', 'Error', reason(error, 'Could not remove the copy.')),
+        })
+
+    return (
+        <div className="p-6">
+            <h5 className="font-semibold mb-2">Remove copy</h5>
             <p className="text-sm text-gray-500 mb-6">
-                Are you sure you want to delete copy&nbsp;
-                <span className="font-mono font-medium text-gray-700 dark:text-gray-300">{barcode}</span>?
-                This cannot be undone.
+                Remove copy <span className="font-mono font-medium">{copy.barcode}</span> of {copy.bookTitle}?
+                Its record is kept and the barcode cannot be used again.
             </p>
-            <div className="flex gap-2 justify-center">
-                <Button variant="plain" onClick={onClose}>Cancel</Button>
+            <div className="flex gap-2 justify-end">
+                <Button variant="plain" type="button" onClick={onClose}>Cancel</Button>
                 <Button
                     type="button"
                     variant="solid"
+                    loading={remove.isPending}
                     customColorClass={() => 'bg-red-500 hover:bg-red-600 text-white border-red-500'}
-                    onClick={() => { onConfirm(); onClose() }}
+                    onClick={confirm}
                 >
-                    Delete
+                    Remove
                 </Button>
             </div>
         </div>
-    </Dialog>
-)
+    )
+}
 
-// ─── Book Copies page ─────────────────────────────────────────────────────────
+// ─── Page ─────────────────────────────────────────────────────────────────────
 
 const BookCopiesPage = () => {
     const [search, setSearch] = useState('')
-    const [statusFilter, setStatusFilter] = useState<{ value: string; label: string } | null>(null)
+    const [bookFilter, setBookFilter] = useState('')
+    const [statusFilter, setStatusFilter] = useState('')
     const [pageIndex, setPageIndex] = useState(1)
     const [pageSize, setPageSize] = useState(10)
-    const [sorting, setSorting] = useState<OnSortParam>({ key: '', order: '' })
-    const [dialogOpen, setDialogOpen] = useState(false)
-    const [editCopy, setEditCopy] = useState<BookCopy | null>(null)
-    const [deleteTarget, setDeleteTarget] = useState<BookCopy | null>(null)
+    // undefined = closed, null = adding
+    const [editing, setEditing] = useState<BookCopy | null | undefined>(undefined)
+    const [removing, setRemoving] = useState<BookCopy | null>(null)
 
-    const filtered = mockCopies.filter((c) => {
-        const q = search.toLowerCase()
-        const matchSearch =
-            c.barcodeId.toLowerCase().includes(q) ||
-            c.bookTitle.toLowerCase().includes(q) ||
-            (c.shelfLocation ?? '').toLowerCase().includes(q)
-        const matchStatus = !statusFilter || c.bookStatus === statusFilter.label
-        return matchSearch && matchStatus
-    })
+    const { data: copies = [], isLoading, isError } = useBookCopies(bookFilter)
+    const { data: bookList } = useBooks()
+    const { data: statusList = [] } = useBookStatuses()
+    const { data: shelfTypeList = [] } = useShelfTypes()
 
-    // Summary counts
-    const counts = {
-        total:      mockCopies.length,
-        available:  mockCopies.filter((c) => c.bookStatus === 'Available').length,
-        issued:     mockCopies.filter((c) => c.bookStatus === 'Issued').length,
-        damaged:    mockCopies.filter((c) => c.bookStatus === 'Damaged' || c.bookStatus === 'Under Repair').length,
-    }
+    const books = (bookList?.data ?? []).map((b) => ({
+        value: String(b.bookId),
+        label: b.isbn ? `${b.title} (${b.isbn})` : b.title,
+    }))
+    const statuses = statusList.map((s) => ({ value: String(s.bookStatusId), label: s.bookStatus }))
+    const shelfTypes = shelfTypeList.map((s) => ({ value: String(s.shelfTypeId), label: s.shelfType }))
+    const statusNames = [...new Set(statuses.map((s) => s.label))].map((n) => ({ value: n, label: n }))
 
-    const openAdd  = () => { setEditCopy(null); setDialogOpen(true) }
-    const openEdit = (copy: BookCopy) => { setEditCopy(copy); setDialogOpen(true) }
+    const term = search.trim().toLowerCase()
+    const filtered = copies.filter((c) =>
+        (!statusFilter || c.bookStatus === statusFilter) &&
+        (!term || [c.barcode, c.bookTitle, c.shelfLocation].some((v) => v?.toLowerCase().includes(term))),
+    )
+    // Removing rows can leave the current page past the end.
+    const page = Math.min(pageIndex, Math.max(1, Math.ceil(filtered.length / pageSize)))
+    const rows = filtered.slice((page - 1) * pageSize, page * pageSize)
+
+    const count = (status: string) => copies.filter((c) => c.bookStatus === status).length
+    const summary = [
+        { label: 'Total Copies', value: copies.length,      style: 'bg-gray-50 dark:bg-gray-700/30 text-gray-700 dark:text-gray-200' },
+        { label: 'Available',    value: count('Available'), style: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' },
+        { label: 'Issued',       value: count('Issued'),    style: 'bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300' },
+        { label: 'Damaged',      value: count('Damaged'),   style: 'bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-300' },
+    ]
 
     const columns: ColumnDef<BookCopy>[] = [
         {
             header: 'Barcode',
-            accessorKey: 'barcodeId',
+            accessorKey: 'barcode',
+            enableSorting: false,
             cell: ({ row }) => (
                 <span className="font-mono text-sm font-medium text-blue-600 dark:text-blue-400">
-                    {row.original.barcodeId}
+                    {row.original.barcode ?? '—'}
                 </span>
             ),
         },
         {
             header: 'Book',
             accessorKey: 'bookTitle',
+            enableSorting: false,
             cell: ({ row }) => (
                 <div>
-                    <p className="text-sm font-medium truncate max-w-[200px]">
-                        {row.original.bookTitle}
-                    </p>
+                    <p className="text-sm font-medium truncate max-w-[200px]">{row.original.bookTitle}</p>
                     <p className="text-xs text-gray-400 mt-0.5">{row.original.bookType}</p>
                 </div>
             ),
@@ -386,30 +317,41 @@ const BookCopiesPage = () => {
         {
             header: 'Status',
             accessorKey: 'bookStatus',
+            enableSorting: false,
             cell: ({ row }) => <StatusPill status={row.original.bookStatus} />,
         },
         {
             header: 'Shelf',
             accessorKey: 'shelfLocation',
+            enableSorting: false,
             cell: ({ row }) => (
                 <div>
                     <p className="text-sm font-medium">{row.original.shelfLocation ?? '—'}</p>
-                    <p className="text-xs text-gray-400">{row.original.shelfType ?? ''}</p>
+                    <p className="text-xs text-gray-400">{row.original.shelfType}</p>
                 </div>
             ),
         },
         {
             header: 'Condition',
             accessorKey: 'condition',
-            cell: ({ row }) => <ConditionPill condition={row.original.condition} />,
+            enableSorting: false,
+            cell: ({ row }) => (
+                <span className={`text-sm font-medium ${conditionStyles[row.original.condition ?? ''] ?? 'text-gray-500'}`}>
+                    {row.original.condition ?? '—'}
+                </span>
+            ),
         },
         {
             header: 'Acquired',
             accessorKey: 'acquisitionDate',
+            enableSorting: false,
             cell: ({ row }) => (
-                <span className="text-sm text-gray-500">
-                    {row.original.acquisitionDate ?? '—'}
-                </span>
+                <div>
+                    <p className="text-sm text-gray-500">{row.original.acquisitionDate ?? '—'}</p>
+                    {row.original.purchasePrice != null && (
+                        <p className="text-xs text-gray-400">Rs {row.original.purchasePrice.toFixed(2)}</p>
+                    )}
+                </div>
             ),
         },
         {
@@ -417,19 +359,14 @@ const BookCopiesPage = () => {
             id: 'actions',
             cell: ({ row }) => (
                 <div className="flex items-center gap-1 justify-end">
+                    <EditButton label={`Edit copy ${row.original.barcode}`} onClick={() => setEditing(row.original)} />
                     <button
                         type="button"
-                        className="p-1.5 rounded text-gray-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-500/10 transition-colors"
-                        title="Edit"
-                        onClick={() => openEdit(row.original)}
-                    >
-                        <BsPencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                        type="button"
-                        className="p-1.5 rounded text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
-                        title="Delete"
-                        onClick={() => setDeleteTarget(row.original)}
+                        aria-label={`Remove copy ${row.original.barcode}`}
+                        title={row.original.hasOpenLoan ? 'On loan' : 'Remove'}
+                        disabled={row.original.hasOpenLoan}
+                        className="p-1.5 rounded text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors disabled:opacity-30 disabled:pointer-events-none"
+                        onClick={() => setRemoving(row.original)}
                     >
                         <BsTrash className="w-3.5 h-3.5" />
                     </button>
@@ -438,27 +375,27 @@ const BookCopiesPage = () => {
         },
     ]
 
-    const onPaginationChange = useCallback((page: number) => setPageIndex(page), [])
-    const onSelectChange     = useCallback((size: number) => { setPageSize(size); setPageIndex(1) }, [])
-    const onSort             = useCallback((sort: OnSortParam) => setSorting(sort), [])
-
     return (
         <>
-            <CopyDialog
-                isOpen={dialogOpen}
-                editCopy={editCopy}
-                onClose={() => setDialogOpen(false)}
-            />
-            <ConfirmDelete
-                isOpen={!!deleteTarget}
-                barcode={deleteTarget?.barcodeId ?? ''}
-                onConfirm={() => setDeleteTarget(null)}
-                onClose={() => setDeleteTarget(null)}
-            />
+            <Dialog isOpen={editing !== undefined} onClose={() => setEditing(undefined)} width={520}>
+                {editing !== undefined && (
+                    <CopyForm
+                        key={editing?.bookCopiesId ?? 'new'}
+                        copy={editing}
+                        initialBookId={bookFilter}
+                        books={books}
+                        statuses={statuses}
+                        shelfTypes={shelfTypes}
+                        onClose={() => setEditing(undefined)}
+                    />
+                )}
+            </Dialog>
+            <Dialog isOpen={!!removing} onClose={() => setRemoving(null)} width={420}>
+                {removing && <ConfirmDelete copy={removing} onClose={() => setRemoving(null)} />}
+            </Dialog>
 
             <div className="flex flex-col gap-4">
-                {/* Header */}
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h3 className="font-semibold text-xl">Book Copies</h3>
                         <p className="text-gray-500 dark:text-gray-400 text-sm mt-0.5">
@@ -469,68 +406,69 @@ const BookCopiesPage = () => {
                         variant="solid"
                         type="button"
                         icon={<BsPlus className="w-4 h-4" />}
-                        onClick={openAdd}
+                        disabled={statuses.length === 0}
+                        onClick={() => setEditing(null)}
                     >
                         Add Copy
                     </Button>
                 </div>
 
-                {/* Summary */}
-                <div className="grid grid-cols-4 gap-3">
-                    {[
-                        { label:'Total Copies',    value: counts.total,     bg:'bg-gray-50 dark:bg-gray-700/30',           text:'text-gray-700 dark:text-gray-200'           },
-                        { label:'Available',       value: counts.available,  bg:'bg-emerald-50 dark:bg-emerald-500/10',     text:'text-emerald-700 dark:text-emerald-300'     },
-                        { label:'Issued',          value: counts.issued,     bg:'bg-blue-50 dark:bg-blue-500/10',           text:'text-blue-700 dark:text-blue-300'           },
-                        { label:'Damaged / Repair',value: counts.damaged,    bg:'bg-red-50 dark:bg-red-500/10',             text:'text-red-700 dark:text-red-300'             },
-                    ].map((s) => (
-                        <div key={s.label} className={`rounded-xl p-4 ${s.bg}`}>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {summary.map((s) => (
+                        <div key={s.label} className={`rounded-xl p-4 ${s.style}`}>
                             <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{s.label}</p>
-                            <p className={`text-2xl font-bold ${s.text}`}>{s.value}</p>
+                            <p className="text-2xl font-bold">{s.value}</p>
                         </div>
                     ))}
                 </div>
 
-                {/* Table */}
                 <Card>
-                    {/* Filters */}
-                    <div className="flex items-center gap-3 mb-4">
+                    <div className="flex flex-wrap items-center gap-3 mb-4">
                         <Input
                             prefix={<BsSearch className="text-gray-400 w-4 h-4" />}
+                            aria-label="Search copies"
                             placeholder="Search by barcode, book or shelf…"
                             value={search}
                             onChange={(e) => { setSearch(e.target.value); setPageIndex(1) }}
                             className="max-w-sm"
                         />
                         <Select
+                            instanceId="book-filter"
+                            aria-label="Filter by book"
+                            placeholder="All books"
+                            isClearable
+                            options={books}
+                            value={books.find((o) => o.value === bookFilter) ?? null}
+                            onChange={(o) => { setBookFilter(o?.value ?? ''); setPageIndex(1) }}
+                            className="w-64"
+                        />
+                        <Select
+                            instanceId="status-filter"
+                            aria-label="Filter by status"
                             placeholder="All statuses"
-                            options={bookStatusOptions}
-                            value={statusFilter}
-                            onChange={(v) => {
-                                setStatusFilter(v as { value: string; label: string } | null)
-                                setPageIndex(1)
-                            }}
+                            isClearable
+                            options={statusNames}
+                            value={statusNames.find((o) => o.value === statusFilter) ?? null}
+                            onChange={(o) => { setStatusFilter(o?.value ?? ''); setPageIndex(1) }}
                             className="w-44"
                         />
-                        {statusFilter && (
-                            <button
-                                type="button"
-                                className="text-xs text-primary hover:underline"
-                                onClick={() => setStatusFilter(null)}
-                            >
-                                Clear filter
-                            </button>
-                        )}
                     </div>
 
-                    <DataTable
-                        columns={columns}
-                        data={filtered}
-                        loading={false}
-                        pagingData={{ total: filtered.length, pageIndex, pageSize }}
-                        onPaginationChange={onPaginationChange}
-                        onSelectChange={onSelectChange}
-                        onSort={onSort}
-                    />
+                    {isError ? (
+                        <p role="alert" className="py-8 text-center text-sm text-red-500">
+                            Could not load the copies. Check that the API is running.
+                        </p>
+                    ) : (
+                        <DataTable
+                            columns={columns}
+                            data={rows}
+                            loading={isLoading}
+                            noData={!isLoading && rows.length === 0}
+                            pagingData={{ total: filtered.length, pageIndex: page, pageSize }}
+                            onPaginationChange={setPageIndex}
+                            onSelectChange={(size) => { setPageSize(size); setPageIndex(1) }}
+                        />
+                    )}
                 </Card>
             </div>
         </>

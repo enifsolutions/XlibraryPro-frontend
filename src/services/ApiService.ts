@@ -37,10 +37,11 @@ export const booksApi = {
     update:        (id: string, data: unknown)   => ApiService.fetchData({ url: `/books/${id}`,                    method: 'put',    data }),
     delete:        (id: string)                  => ApiService.fetchData({ url: `/books/${id}`,                    method: 'delete' }),
     // ── Book copies (tblbook_copies)
+    getAllCopies:  ()                            => ApiService.fetchData({ url: '/book-copies',                    method: 'get' }),
     createCopy:    (data: unknown)               => ApiService.fetchData({ url: '/book-copies',                    method: 'post',   data }),
     updateCopy:    (id: string, data: unknown)   => ApiService.fetchData({ url: `/book-copies/${id}`,              method: 'put',    data }),
     deleteCopy:    (id: string)                  => ApiService.fetchData({ url: `/book-copies/${id}`,              method: 'delete' }),
-    lookupBarcode: (barcode: string)             => ApiService.fetchData({ url: `/book-copies/barcode/${barcode}`, method: 'get' }),
+    lookupBarcode: (barcode: string)             => ApiService.fetchData({ url: '/book-copies/barcode',            method: 'get',    params: { barcode } }),
 }
 
 // ─── Members ──────────────────────────────────────────────────────────────────

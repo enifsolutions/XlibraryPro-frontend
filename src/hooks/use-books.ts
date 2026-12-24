@@ -61,15 +61,20 @@ export interface BookGenre {
 
 export interface BookCopy {
     bookCopiesId: number
-    barcodeId: string
-    bookStatusId: number
-    bookStatus: string
-    shelfTypeId: number
-    shelfType: string
+    barcode: string | null
+    bookId: number
+    bookTitle: string
+    bookType: string | null
+    bookStatusId: number | null
+    bookStatus: string | null
+    shelfTypeId: number | null
+    shelfType: string | null
     shelfLocation: string | null
     acquisitionDate: string | null
+    purchasePrice: number | null
     condition: string | null
     notes: string | null
+    hasOpenLoan: boolean
 }
 
 export interface BooksQueryParams {
@@ -110,18 +115,18 @@ export interface UpdateBookPayload extends CreateBookPayload {
     id: number
 }
 
-export interface CreateBookCopyPayload {
+/** A copy is saved whole. The book and the barcode cannot change after it is added. */
+export interface BookCopyPayload {
     bookId: number
-    barcodeId: string
+    barcode: string
     bookStatusId: number
-    shelfTypeId: number
+    shelfTypeId?: number
     shelfLocation?: string
     acquisitionDate?: string
-    condition?: string
+    purchasePrice?: number
+    condition: string
     notes?: string
 }
-
-export type UpdateBookCopyPayload = Partial<Omit<CreateBookCopyPayload, 'bookId'>>
 
 // ─── Query keys ───────────────────────────────────────────────────────────────
 
@@ -131,6 +136,7 @@ export const bookKeys = {
     list:   (params: BooksQueryParams) => [...bookKeys.lists(), params] as const,
     detail: (id: string) => [...bookKeys.all, 'detail', id] as const,
     copies: (id: string) => [...bookKeys.all, 'copies', id] as const,
+    allCopies: () => [...bookKeys.all, 'copies'] as const,
 }
 
 // ─── Hooks ────────────────────────────────────────────────────────────────────
@@ -174,16 +180,14 @@ export function useBook(id: string | null | undefined) {
     })
 }
 
-/** Copies for a specific book */
-export function useBookCopies(bookId: string | null | undefined) {
+/** Copies of one book, or of every book when no book is given */
+export function useBookCopies(bookId?: string | null) {
     return useQuery<BookCopy[]>({
-        queryKey: bookKeys.copies(bookId!),
+        queryKey: bookId ? bookKeys.copies(bookId) : bookKeys.allCopies(),
         queryFn: async () => {
-            const res = await booksApi.getCopies(bookId!)
-            const raw = res.data as BookCopy[] | { data?: BookCopy[] }
-            return Array.isArray(raw) ? raw : raw?.data ?? []
+            const res = bookId ? await booksApi.getCopies(bookId) : await booksApi.getAllCopies()
+            return res.data as BookCopy[]
         },
-        enabled: !!bookId,
     })
 }
 
@@ -221,38 +225,21 @@ export function useDeleteBook() {
     })
 }
 
-/** Add a copy to a book */
-export function useCreateBookCopy() {
+/** Adds a copy (no ID) or updates one. Book counts change too, so all book queries are refreshed. */
+export function useSaveBookCopy() {
     const qc = useQueryClient()
     return useMutation({
-        mutationFn: (payload: CreateBookCopyPayload) => booksApi.createCopy(payload),
-        onSuccess: (_data, vars) => {
-            qc.invalidateQueries({ queryKey: bookKeys.copies(String(vars.bookId)) })
-            qc.invalidateQueries({ queryKey: bookKeys.lists() })
-        },
+        mutationFn: ({ id, payload }: { id?: number; payload: BookCopyPayload }) =>
+            id ? booksApi.updateCopy(String(id), payload) : booksApi.createCopy(payload),
+        onSuccess: () => qc.invalidateQueries({ queryKey: bookKeys.all }),
     })
 }
 
-/** Update a copy */
-export function useUpdateBookCopy(bookId: string) {
+/** Withdraw a copy */
+export function useDeleteBookCopy() {
     const qc = useQueryClient()
     return useMutation({
-        mutationFn: ({ copyId, payload }: { copyId: string; payload: UpdateBookCopyPayload }) =>
-            booksApi.updateCopy(copyId, payload),
-        onSuccess: () => {
-            qc.invalidateQueries({ queryKey: bookKeys.copies(bookId) })
-        },
-    })
-}
-
-/** Delete a copy */
-export function useDeleteBookCopy(bookId: string) {
-    const qc = useQueryClient()
-    return useMutation({
-        mutationFn: (copyId: string) => booksApi.deleteCopy(copyId),
-        onSuccess: () => {
-            qc.invalidateQueries({ queryKey: bookKeys.copies(bookId) })
-            qc.invalidateQueries({ queryKey: bookKeys.lists() })
-        },
+        mutationFn: (copyId: number) => booksApi.deleteCopy(String(copyId)),
+        onSuccess: () => qc.invalidateQueries({ queryKey: bookKeys.all }),
     })
 }
