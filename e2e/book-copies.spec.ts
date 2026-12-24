@@ -1,6 +1,6 @@
-import { test, expect } from '@playwright/test'
+import { expect } from '@playwright/test'
 import type { APIRequestContext, Page } from '@playwright/test'
-import { API, choose, get, signIn } from './helpers'
+import { API, choose, get, signIn, test } from './helpers'
 import type { Row } from './helpers'
 
 const run = Date.now().toString(36)
@@ -43,6 +43,13 @@ async function openCopies(page: Page) {
     await page.getByRole('textbox', { name: 'Search copies' }).fill(run)
 }
 
+// The button only looks disabled until the statuses arrive, so a click before then is lost.
+async function openAddCopy(page: Page) {
+    const button = page.getByRole('button', { name: 'Add Copy' })
+    await expect(button).not.toHaveClass(/cursor-not-allowed/)
+    await button.click()
+}
+
 test('add, edit and remove a copy of a book', async ({ page, request }) => {
     await signIn(page)
     await openCopies(page)
@@ -50,7 +57,7 @@ test('add, edit and remove a copy of a book', async ({ page, request }) => {
     const row = page.getByRole('row').filter({ hasText: barcode })
 
     await test.step('add', async () => {
-        await page.getByRole('button', { name: 'Add Copy' }).click()
+        await openAddCopy(page)
         await choose(page, 'Book', title)
         await dialog.getByLabel('Barcode', { exact: true }).fill(barcode)
         await page.getByRole('combobox', { name: 'Status', exact: true }).click()
@@ -124,7 +131,7 @@ test('the copies API rejects bad input', async ({ request }) => {
 test('a copy needs a book and a barcode', async ({ page }) => {
     await signIn(page)
     await page.goto('/books/copies')
-    await page.getByRole('button', { name: 'Add Copy' }).click()
+    await openAddCopy(page)
     await page.getByRole('dialog').getByRole('button', { name: 'Save Copy' }).click()
     await expect(page.getByText('Book is required')).toBeVisible()
     await expect(page.getByText('Barcode is required')).toBeVisible()

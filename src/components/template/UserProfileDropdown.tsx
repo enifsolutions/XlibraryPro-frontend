@@ -4,7 +4,8 @@ import Avatar from '@/components/ui/Avatar'
 import Dropdown from '@/components/ui/Dropdown'
 import withHeaderItem from '@/utils/hoc/withHeaderItem'
 import Link from 'next/link'
-import signOut from '@/server/actions/auth/handleSignOut'
+import { signOut } from 'next-auth/react'
+import appConfig from '@/configs/app.config'
 import useCurrentSession from '@/utils/hooks/useCurrentSession'
 import { PiUserDuotone, PiSignOutDuotone } from 'react-icons/pi'
 
@@ -22,7 +23,8 @@ const _UserDropdown = () => {
     const { session } = useCurrentSession()
 
     const handleSignOut = async () => {
-        await signOut()
+        // A full page load follows, which also drops the token and cached data in memory.
+        await signOut({ redirectTo: appConfig.unAuthenticatedEntryPath })
     }
 
     const avatarProps = {

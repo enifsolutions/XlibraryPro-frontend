@@ -9,6 +9,7 @@ import Dialog from '@/components/ui/Dialog'
 import { FormItem } from '@/components/ui/Form'
 import DataTable from '@/components/shared/DataTable'
 import { notify, reason } from '@/components/library/shared'
+import useCurrentSession from '@/utils/hooks/useCurrentSession'
 import {
     BsSearch, BsCurrencyDollar, BsCheckCircle,
     BsClock, BsExclamationTriangle, BsReceipt,
@@ -227,6 +228,9 @@ const FinesPage = () => {
     const [selected, setSelected] = useState<{ fine: Fine; action: 'pay' | 'waive' } | null>(null)
 
     const { data: fines = [], isLoading, isError } = useFines()
+    // The API refuses anyone else; this only avoids offering what would fail.
+    const { session } = useCurrentSession()
+    const mayWaive = session?.user?.authority?.includes('waive') ?? false
 
     const term = search.trim().toLowerCase()
     const tab = tabs.find((t) => t.value === activeTab) ?? tabs[0]
@@ -335,15 +339,17 @@ const FinesPage = () => {
                         >
                             Collect
                         </Button>
-                        <Button
-                            size="sm"
-                            variant="plain"
-                            type="button"
-                            aria-label={`Waive ${fine.barcode}`}
-                            onClick={() => setSelected({ fine, action: 'waive' })}
-                        >
-                            Waive
-                        </Button>
+                        {mayWaive && (
+                            <Button
+                                size="sm"
+                                variant="plain"
+                                type="button"
+                                aria-label={`Waive ${fine.barcode}`}
+                                onClick={() => setSelected({ fine, action: 'waive' })}
+                            >
+                                Waive
+                            </Button>
+                        )}
                     </div>
                 )
             },

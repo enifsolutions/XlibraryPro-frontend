@@ -10,7 +10,6 @@ import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import type { CommonProps } from '@/@types/common'
-import type { ReactNode } from 'react'
 
 export type OnSignInPayload = {
     values: SignInFormSchema
@@ -21,7 +20,6 @@ export type OnSignInPayload = {
 export type OnSignIn = (payload: OnSignInPayload) => void
 
 interface SignInFormProps extends CommonProps {
-    passwordHint?: string | ReactNode
     setMessage: (message: string) => void
     onSignIn?: OnSignIn
 }
@@ -43,7 +41,7 @@ const validationSchema = z.object({
 const SignInForm = (props: SignInFormProps) => {
     const [isSubmitting, setSubmitting] = useState<boolean>(false)
 
-    const { className, setMessage, onSignIn, passwordHint } = props
+    const { className, setMessage, onSignIn } = props
 
     const {
         handleSubmit,
@@ -51,8 +49,8 @@ const SignInForm = (props: SignInFormProps) => {
         control,
     } = useForm<SignInFormSchema>({
         defaultValues: {
-            email: 'admin-01@ecme.com',
-            password: '123Qwe',
+            email: '',
+            password: '',
         },
         resolver: zodResolver(validationSchema),
     })
@@ -89,7 +87,6 @@ const SignInForm = (props: SignInFormProps) => {
                     invalid={Boolean(errors.password)}
                     errorMessage={errors.password?.message}
                     className={classNames(
-                        passwordHint ? 'mb-0' : '',
                         errors.password?.message ? 'mb-8' : '',
                     )}
                 >
@@ -99,15 +96,13 @@ const SignInForm = (props: SignInFormProps) => {
                         rules={{ required: true }}
                         render={({ field }) => (
                             <PasswordInput
-                                type="text"
                                 placeholder="Password"
-                                autoComplete="off"
+                                autoComplete="current-password"
                                 {...field}
                             />
                         )}
                     />
                 </FormItem>
-                {passwordHint}
                 <Button
                     block
                     loading={isSubmitting}

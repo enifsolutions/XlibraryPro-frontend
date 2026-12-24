@@ -1,6 +1,6 @@
-import { test, expect } from '@playwright/test'
+import { expect } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
-import { API, get, signIn } from './helpers'
+import { API, get, signIn, test } from './helpers'
 import type { Row } from './helpers'
 
 const run = Date.now().toString(36)

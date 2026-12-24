@@ -10,7 +10,7 @@ import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
 import { useLoanSettings, useSaveLoanSettings } from '@/hooks/use-settings'
 import type { LoanSettings } from '@/hooks/use-settings'
-import { LoadState, notify } from './shared'
+import { LoadState, notify, reason } from './shared'
 
 const whole = (min: number, max: number) =>
     z.string().refine(
@@ -87,7 +87,7 @@ const LoanSettingsForm = ({ settings }: { settings: LoanSettings }) => {
                     reset(values)
                     notify('success', 'Settings Saved', 'Loan settings saved.')
                 },
-                onError: () => notify('danger', 'Error', 'Could not save the loan settings.'),
+                onError: (error) => notify('danger', 'Error', reason(error, 'Could not save the loan settings.')),
             },
         )
     })

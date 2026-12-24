@@ -1,6 +1,6 @@
-import { test, expect } from '@playwright/test'
+import { expect } from '@playwright/test'
 import type { APIRequestContext, Page } from '@playwright/test'
-import { signInUserData } from '../src/mock/data/authData'
+import { signIn, test } from './helpers'
 
 const API = 'http://localhost:5320/api'
 const run = Date.now().toString(36)
@@ -21,15 +21,6 @@ async function add(request: APIRequestContext, path: string, data: Row) {
         data: { id: 0, vAction: 'ADD', ...data },
     })
     expect(response.ok()).toBeTruthy()
-}
-
-async function signIn(page: Page) {
-    const user = signInUserData[0]
-    await page.goto('/sign-in')
-    await page.getByPlaceholder('Email').fill(user.email)
-    await page.getByPlaceholder('Password').fill(user.password)
-    await page.getByRole('button', { name: 'Sign In', exact: true }).click()
-    await page.waitForURL((url) => !url.pathname.startsWith('/sign-in'))
 }
 
 async function choose(page: Page, field: string, option: string | RegExp) {

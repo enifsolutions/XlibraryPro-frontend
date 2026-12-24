@@ -10,6 +10,8 @@ import { BsCamera, BsUpload, BsXCircle, BsCheck2, BsArrowCounterclockwise } from
 import { Button } from '@/components/ui/Button'
 import { Spinner } from '@/components/ui/Spinner'
 import apiOrigin from '@/utils/apiOrigin'
+import { uploadApi } from '@/services/ApiService'
+import { reason } from '@/components/library/shared'
 
 interface BookCoverUploadProps {
     currentUrl?: string | null
@@ -143,19 +145,15 @@ export default function BookCoverUpload({
         setUploading(true)
         try {
             const blob = await getCroppedBlob(imgRef.current, crop)
-            const form = new FormData()
-            form.append('file', blob, 'cover.jpg')
-            const res  = await fetch(`${apiBase}/api/upload/image?folder=covers`, { method: 'POST', body: form })
-            const data = await res.json()
-            if (!res.ok) throw new Error(data.error ?? 'Upload failed')
+            const file = new File([blob], 'cover.jpg', { type: 'image/jpeg' })
+            const data = (await uploadApi.image(file, 'covers')).data as { url: string }
             const fullUrl = `${apiBase}${data.url}`
             setUploadedPreview(fullUrl)
-            console.log('upload response:', data)
-            onUploadComplete(`${apiBase}${data.url}`) 
+            onUploadComplete(fullUrl)
             setMode('idle')
             setSrcImage(null)
         } catch (err) {
-            alert(err instanceof Error ? err.message : 'Upload failed')
+            alert(reason(err, 'Upload failed'))
         } finally {
             setUploading(false)
         }
