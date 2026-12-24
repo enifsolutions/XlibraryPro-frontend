@@ -2,81 +2,51 @@
 
 import Card from '@/components/ui/Card'
 import Chart from '@/components/shared/Chart'
-import { BsBook, BsArrowUpRight, BsArrowDownRight } from 'react-icons/bs'
+import { LoadState } from '@/components/library/shared'
+import { COLORS } from '@/constants/chart.constant'
+import { BsArrowUpRight, BsArrowDownRight } from 'react-icons/bs'
+import { rupees } from '@/hooks/use-fines'
+import {
+    monthName,
+    useBooksByType,
+    useLibrarySummary,
+    useMonthlyActivity,
+    useTopBooks,
+} from '@/hooks/use-reports'
+import type { LibrarySummary } from '@/hooks/use-reports'
 
-// ─── Mock data ────────────────────────────────────────────────────────────────
+/** Percentage change on last month; nothing to compare with when that was zero. */
+const change = (now: number, before: number) =>
+    before === 0 ? null : Math.round(((now - before) / before) * 100)
 
-const monthLabels = ['Nov', 'Dec', 'Jan', 'Feb', 'Mar', 'Apr']
-
-// Loans issued per month
-const loansPerMonth = {
-    series: [
-        { name: 'Loans Issued', data: [32, 28, 45, 38, 51, 43] },
-        { name: 'Returns',      data: [28, 25, 40, 35, 47, 39] },
-    ],
-    categories: monthLabels,
-}
-
-// Books by type — donut
-const booksByType = {
-    series: [38, 29, 18, 10, 5],
-    labels: ['Fiction', 'Non-Fiction', 'Reference', 'Textbook', 'Periodical'],
-}
-
-// Fines collected vs pending per month — area
-const finesData = {
-    series: [
-        { name: 'Collected (Rs)', data: [1200, 850, 1500, 950, 1100, 400] },
-        { name: 'Pending (Rs)',   data: [300, 500, 200, 700, 450, 1850] },
-    ],
-    categories: monthLabels,
-}
-
-// Top 5 borrowed books — horizontal bar
-const topBooks = {
-    series: [{ name: 'Times Borrowed', data: [24, 19, 16, 14, 11] }],
-    categories: [
-        'Atomic Habits',
-        'Harry Potter',
-        'Clean Code',
-        'The Alchemist',
-        'Sapiens',
-    ],
-}
-
-// Summary KPIs
-const kpis = [
+const kpis = (s: LibrarySummary) => [
     {
-        label: 'Total Loans This Month',
-        value: '43',
-        change: '+16%',
-        up: true,
-        sub: 'vs last month (37)',
+        label: 'Loans This Month',
+        value: String(s.loansThisMonth),
+        change: change(s.loansThisMonth, s.loansLastMonth),
+        sub: `last month: ${s.loansLastMonth}`,
     },
     {
         label: 'Books Currently Issued',
-        value: '89',
-        change: '+8%',
-        up: true,
-        sub: 'of 248 total copies',
+        value: String(s.issuedCopies),
+        change: null,
+        sub: `of ${s.totalCopies} total copies`,
     },
     {
         label: 'Overdue Rate',
-        value: '7.9%',
-        change: '-2.1%',
-        up: false,
-        sub: '7 of 89 active loans',
+        value: `${s.activeLoans ? ((s.overdueLoans / s.activeLoans) * 100).toFixed(1) : 0}%`,
+        change: null,
+        sub: `${s.overdueLoans} of ${s.activeLoans} active loans`,
     },
     {
-        label: 'Fines Collected',
-        value: 'Rs 400',
-        change: '-64%',
-        up: false,
-        sub: 'Rs 1,850 still pending',
+        label: 'Fines Collected This Month',
+        value: rupees(s.finesCollectedThisMonth),
+        change: change(s.finesCollectedThisMonth, s.finesCollectedLastMonth),
+        sub: `${rupees(s.pendingFineAmount)} still pending`,
     },
 ]
 
-// ─── Section heading ──────────────────────────────────────────────────────────
+// ─── Pieces ───────────────────────────────────────────────────────────────────
 
 const SectionHeading = ({ title, sub }: { title: string; sub?: string }) => (
     <div className="mb-0">
@@ -85,9 +55,25 @@ const SectionHeading = ({ title, sub }: { title: string; sub?: string }) => (
     </div>
 )
 
+const Empty = ({ text }: { text: string }) => (
+    <p className="py-10 text-center text-sm text-gray-400">{text}</p>
+)
+
 // ─── Reports page ─────────────────────────────────────────────────────────────
 
 const ReportsPage = () => {
+    const summary = useLibrarySummary()
+    const monthly = useMonthlyActivity()
+    const byType = useBooksByType()
+    const top = useTopBooks()
+
+    const months = monthly.data ?? []
+    const categories = months.map((m) => monthName(m.monthStart))
+    const types = byType.data ?? []
+    const books = top.data ?? []
+    const hasLoans = months.some((m) => m.loans > 0 || m.returns > 0)
+    const hasFines = months.some((m) => m.finesCollected > 0 || m.finesPending > 0)
+
     return (
         <div className="flex flex-col gap-6">
             {/* Page heading */}
@@ -99,112 +85,156 @@ const ReportsPage = () => {
             </div>
 
             {/* KPI cards */}
-            <div className="grid grid-cols-4 gap-4">
-                {kpis.map((k) => (
-                    <Card key={k.label}>
-                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">{k.label}</p>
-                        <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">{k.value}</p>
-                        <div className="flex items-center gap-1 mt-1.5">
-                            {k.up
-                                ? <BsArrowUpRight className="w-3 h-3 text-emerald-500" />
-                                : <BsArrowDownRight className="w-3 h-3 text-red-500" />
-                            }
-                            <span className={`text-xs font-medium ${k.up ? 'text-emerald-600' : 'text-red-600'}`}>
-                                {k.change}
-                            </span>
-                            <span className="text-xs text-gray-400 ml-1">{k.sub}</span>
-                        </div>
-                    </Card>
-                ))}
-            </div>
+            <LoadState loading={summary.isLoading} failed={summary.isError} what="the summary figures">
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                    {summary.data && kpis(summary.data).map((k) => (
+                        <Card key={k.label}>
+                            <div data-testid={`kpi-${k.label}`}>
+                                <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">{k.label}</p>
+                                <p className="text-2xl font-bold text-gray-900 dark:text-gray-100 break-words">{k.value}</p>
+                                <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                                    {k.change !== null && (
+                                        <>
+                                            {k.change >= 0
+                                                ? <BsArrowUpRight className="w-3 h-3 text-emerald-500" />
+                                                : <BsArrowDownRight className="w-3 h-3 text-red-500" />
+                                            }
+                                            <span className={`text-xs font-medium mr-1 ${k.change >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                                                {`${k.change > 0 ? '+' : ''}${k.change}%`}
+                                            </span>
+                                        </>
+                                    )}
+                                    <span className="text-xs text-gray-400">{k.sub}</span>
+                                </div>
+                            </div>
+                        </Card>
+                    ))}
+                </div>
+            </LoadState>
 
             {/* Loans + Books by type */}
-            <div className="grid grid-cols-3 gap-4">
-                {/* Loans issued — bar — 2 cols */}
+            <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
                 <Card
-                    className="col-span-2"
+                    className="min-w-0 xl:col-span-2"
                     header={{ content: <SectionHeading title="Loans Issued vs Returns" sub="Monthly comparison — last 6 months" /> }}
                 >
-                    <Chart
-                        type="bar"
-                        series={loansPerMonth.series}
-                        xAxis={loansPerMonth.categories}
-                        height={260}
-                        customOptions={{
-                            plotOptions: {
-                                bar: { horizontal: false, columnWidth: '45%', borderRadius: 4, borderRadiusApplication: 'end' },
-                            },
-                            tooltip: { y: { formatter: (v: number) => `${v} loans` } },
-                        }}
-                    />
+                    <LoadState loading={monthly.isLoading} failed={monthly.isError} what="the monthly loans">
+                        {hasLoans ? (
+                            <Chart
+                                type="bar"
+                                series={[
+                                    { name: 'Loans Issued', data: months.map((m) => m.loans) },
+                                    { name: 'Returns', data: months.map((m) => m.returns) },
+                                ]}
+                                xAxis={categories}
+                                height={260}
+                                customOptions={{
+                                    plotOptions: {
+                                        bar: { horizontal: false, columnWidth: '45%', borderRadius: 4, borderRadiusApplication: 'end' },
+                                    },
+                                    tooltip: { y: { formatter: (v: number) => `${v}` } },
+                                }}
+                            />
+                        ) : (
+                            <Empty text="No loans in the last 6 months." />
+                        )}
+                    </LoadState>
                 </Card>
 
-                {/* Books by type — donut — 1 col */}
-                <Card header={{ content: <SectionHeading title="Books by Type" sub="Distribution across all catalogue" /> }}>
-                    <Chart
-                        type="donut"
-                        series={booksByType.series}
-                        height={220}
-                        customOptions={{ labels: booksByType.labels }}
-                    />
-                    {/* Legend */}
-                    <div className="mt-3 space-y-1.5">
-                        {booksByType.labels.map((label, i) => {
-                            const colors = ['#3B82F6','#10B981','#F59E0B','#EF4444','#8B5CF6']
-                            return (
-                                <div key={label} className="flex items-center justify-between text-xs">
-                                    <div className="flex items-center gap-2">
-                                        <span className="w-2.5 h-2.5 rounded-sm flex-shrink-0" style={{ backgroundColor: colors[i] }} />
-                                        <span className="text-gray-600 dark:text-gray-300">{label}</span>
-                                    </div>
-                                    <span className="font-medium text-gray-700 dark:text-gray-200">
-                                        {booksByType.series[i]}
-                                    </span>
+                <Card
+                    className="min-w-0"
+                    header={{ content: <SectionHeading title="Books by Type" sub="Titles in the catalogue" /> }}
+                >
+                    <LoadState loading={byType.isLoading} failed={byType.isError} what="the book types">
+                        {types.length ? (
+                            <>
+                                <Chart
+                                    type="donut"
+                                    series={types.map((t) => t.bookCount)}
+                                    height={220}
+                                    customOptions={{ labels: types.map((t) => t.bookType) }}
+                                />
+                                <div className="mt-3 space-y-1.5 max-h-40 overflow-y-auto">
+                                    {types.map((t, i) => (
+                                        <div key={t.bookType} className="flex items-center justify-between gap-3 text-xs">
+                                            <div className="flex items-center gap-2 min-w-0">
+                                                <span className="w-2.5 h-2.5 rounded-sm flex-shrink-0" style={{ backgroundColor: COLORS[i % COLORS.length] }} />
+                                                <span className="text-gray-600 dark:text-gray-300 truncate">{t.bookType}</span>
+                                            </div>
+                                            <span className="font-medium text-gray-700 dark:text-gray-200">{t.bookCount}</span>
+                                        </div>
+                                    ))}
                                 </div>
-                            )
-                        })}
-                    </div>
+                            </>
+                        ) : (
+                            <Empty text="No books in the catalogue yet." />
+                        )}
+                    </LoadState>
                 </Card>
             </div>
 
             {/* Fines + Top books */}
-            <div className="grid grid-cols-2 gap-4">
-                {/* Fines area */}
-                <Card header={{ content: <SectionHeading title="Fine Collection" sub="Collected vs pending — last 6 months (Rs)" /> }}>
-                    <Chart
-                        type="area"
-                        series={finesData.series}
-                        xAxis={finesData.categories}
-                        height={240}
-                        customOptions={{
-                            tooltip: { y: { formatter: (v: number) => `Rs ${v.toLocaleString()}` } },
-                        }}
-                    />
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                <Card
+                    className="min-w-0"
+                    header={{ content: <SectionHeading title="Fine Collection" sub="Paid in the month, and still unpaid from that month’s returns (Rs)" /> }}
+                >
+                    <LoadState loading={monthly.isLoading} failed={monthly.isError} what="the monthly fines">
+                        {hasFines ? (
+                            <Chart
+                                type="area"
+                                series={[
+                                    { name: 'Collected (Rs)', data: months.map((m) => m.finesCollected) },
+                                    { name: 'Pending (Rs)', data: months.map((m) => m.finesPending) },
+                                ]}
+                                xAxis={categories}
+                                height={240}
+                                customOptions={{
+                                    tooltip: { y: { formatter: (v: number) => rupees(v) } },
+                                }}
+                            />
+                        ) : (
+                            <Empty text="No fines in the last 6 months." />
+                        )}
+                    </LoadState>
                 </Card>
 
-                {/* Top borrowed books — horizontal bar */}
-                <Card header={{ content: <SectionHeading title="Top 5 Most Borrowed" sub="By number of loans issued" /> }}>
-                    <Chart
-                        type="bar"
-                        series={topBooks.series}
-                        xAxis={topBooks.categories}
-                        height={240}
-                        customOptions={{
-                            plotOptions: {
-                                bar: { horizontal: true, borderRadius: 4, borderRadiusApplication: 'end' },
-                            },
-                            tooltip: { y: { formatter: (v: number) => `${v} loans` } },
-                        }}
-                    />
+                <Card
+                    className="min-w-0"
+                    header={{ content: <SectionHeading title="Top 5 Most Borrowed" sub="By loans issued — last 6 months" /> }}
+                >
+                    <LoadState loading={top.isLoading} failed={top.isError} what="the most borrowed books">
+                        {books.length ? (
+                            <>
+                                <Chart
+                                    type="bar"
+                                    series={[{ name: 'Times Borrowed', data: books.map((b) => b.loanCount) }]}
+                                    xAxis={books.map((_, i) => `#${i + 1}`)}
+                                    height={240}
+                                    customOptions={{
+                                        plotOptions: {
+                                            bar: { horizontal: true, borderRadius: 4, borderRadiusApplication: 'end' },
+                                        },
+                                        tooltip: { y: { formatter: (v: number) => `${v} loans` } },
+                                    }}
+                                />
+                                {/* Titles are listed here: on the axis they would be cut off on a phone. */}
+                                <ol className="mt-2 space-y-1.5">
+                                    {books.map((b, i) => (
+                                        <li key={b.bookId} className="flex items-start justify-between gap-3 text-xs">
+                                            <span className="min-w-0 break-words text-gray-600 dark:text-gray-300">
+                                                #{i + 1} {b.bookTitle}
+                                            </span>
+                                            <span className="font-medium text-gray-700 dark:text-gray-200">{b.loanCount}</span>
+                                        </li>
+                                    ))}
+                                </ol>
+                            </>
+                        ) : (
+                            <Empty text="No loans in the last 6 months." />
+                        )}
+                    </LoadState>
                 </Card>
-            </div>
-
-            {/* Note */}
-            <div className="flex items-center gap-2 p-3 rounded-lg bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20">
-                <BsBook className="w-4 h-4 text-blue-600 flex-shrink-0" />
-                <p className="text-xs text-blue-700 dark:text-blue-300">
-                    All figures are based on mock data. Once the API is connected, charts will reflect real library activity from the database.
-                </p>
             </div>
         </div>
     )
