@@ -110,6 +110,15 @@ export const settingsApi = {
 export const dashboardApi = {
     getStats:       () => ApiService.fetchData({ url: '/dashboard/stats',        method: 'get' }),
     getRecentLoans: () => ApiService.fetchData({ url: '/dashboard/recent-loans', method: 'get' }),
+    getOverdue:     () => ApiService.fetchData({ url: '/dashboard/overdue',      method: 'get' }),
+    getInsights:    () => ApiService.fetchData({ url: '/dashboard/insights',     method: 'get' }),
+}
+
+// ─── Reports ──────────────────────────────────────────────────────────────────
+export const reportsApi = {
+    getMonthly:     () => ApiService.fetchData({ url: '/reports/monthly',        method: 'get' }),
+    getBooksByType: () => ApiService.fetchData({ url: '/reports/books-by-type',  method: 'get' }),
+    getTopBooks:    () => ApiService.fetchData({ url: '/reports/top-books',      method: 'get' }),
 }
 
 // Add this to src/services/ApiService.ts after dashboardApi
