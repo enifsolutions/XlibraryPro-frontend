@@ -29,6 +29,7 @@ import {
     useLanguages,
     useAuthors,
 } from '@/hooks/use-master-data'
+import apiOrigin from '@/utils/apiOrigin'
 
 // ─── Validation schema ────────────────────────────────────────────────────────
 const schema = z.object({
@@ -36,10 +37,10 @@ const schema = z.object({
     description:        z.string().optional(),
     isbn:               z.string().optional(),
     pages:              z.coerce.number().int().positive().optional().or(z.literal('')),
-    primaryLanguageId:  z.coerce.string().min(1, 'Language is required'),
-    bookTypeId:         z.coerce.string().min(1, 'Book type is required'),
-    deweyId:            z.coerce.string().optional(),
-    publisherId:        z.coerce.string().optional(),
+    primaryLanguageId:  z.string().min(1, 'Language is required'),
+    bookTypeId:         z.string().min(1, 'Book type is required'),
+    deweyId:            z.string().optional(),
+    publisherId:        z.string().optional(),
     placeOfPublication: z.string().optional(),
     publicationYear:    z.string().optional(),
     copyrightYear:      z.coerce.number().int().min(1000).max(2100).optional().or(z.literal('')),
@@ -49,7 +50,8 @@ const schema = z.object({
     genreIds:           z.array(z.string()).optional().default([]),
 })
 
-type FormValues = z.infer<typeof schema>
+type FormInput = z.input<typeof schema>
+type FormValues = z.output<typeof schema>
 
 interface BookFormPageProps {
     bookId?: string
@@ -77,7 +79,8 @@ export default function BookFormPage({ bookId }: BookFormPageProps) {
     const updateBook = useUpdateBook(bookId ?? '')
 
     // ── Cover image state (managed outside RHF — it's uploaded separately)
-    const [coverImageUrl, setCoverImageUrl] = useState<string>('')
+    const [uploadedCoverUrl, setCoverImageUrl] = useState<string | null>(null)
+    const coverImageUrl = uploadedCoverUrl ?? existing?.coverImageUrl ?? ''
 
     // ── Form
     const {
@@ -86,7 +89,7 @@ export default function BookFormPage({ bookId }: BookFormPageProps) {
         handleSubmit,
         reset,
         formState: { errors, isDirty },
-    } = useForm<FormValues>({
+    } = useForm<FormInput, unknown, FormValues>({
         resolver: zodResolver(schema),
         defaultValues: {
             title: '', description: '', isbn: '', pages: '',
@@ -116,8 +119,6 @@ export default function BookFormPage({ bookId }: BookFormPageProps) {
                 authorIds:          (existing.authors ?? []).map((a) => String(a.authorId)),
                 genreIds:           (existing.genres ?? []).map((g) => String(g.genreFormId)),
             })
-            // Pre-fill cover URL
-            setCoverImageUrl(existing.coverImageUrl ?? '')
         }
     }, [existing, reset])
 
@@ -140,7 +141,7 @@ export default function BookFormPage({ bookId }: BookFormPageProps) {
                 notes:              values.notes || undefined,
                 authorIds:          (values.authorIds ?? []).map((id) => Number(id)),
                 genreIds:           (values.genreIds ?? []).map((id) => Number(id)),
-                coverImageUrl: coverImageUrl ? coverImageUrl.replace('http://192.168.8.135:5122', '') : undefined,
+                coverImageUrl: coverImageUrl ? coverImageUrl.replace(apiOrigin, '') : undefined,
             }
 
             if (isEdit) {
@@ -283,7 +284,7 @@ export default function BookFormPage({ bookId }: BookFormPageProps) {
                                 <FormItem label="ISBN">
                                     <Input
                                         placeholder="978-3-16-148410-0"
-                                        fontFamily="mono"
+                                        className="font-mono"
                                         {...register('isbn')}
                                     />
                                 </FormItem>

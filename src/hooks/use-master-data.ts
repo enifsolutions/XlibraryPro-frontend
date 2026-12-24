@@ -17,6 +17,7 @@ export interface MemberStatusOption { memberStatusId: string; status: string }
 export interface LoanStatusOption   { loanStatusId: string;  loanStatus: string }
 export interface StudentBatchOption {
     studentBatchId: string
+    batchName: string
     schoolYear: number
     colourCodeId: string
     maxBooksAllowed: number

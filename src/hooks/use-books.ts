@@ -13,6 +13,7 @@ export interface BookListItem {
     bookType: string | null
     primaryLanguage: string | null
     deweyNumber: string | null
+    deweyCaption: string | null
     publicationYear: string | null
     totalCopies: number
     availableCopies: number
@@ -140,7 +141,7 @@ export function useBooks(params: BooksQueryParams = {}) {
         queryKey: bookKeys.list(params),
         queryFn: async () => {
             const res = await booksApi.getAll(params)
-            const raw = res.data as any
+            const raw = res.data as BookListItem[] | Partial<PagedResult<BookListItem>>
             if (Array.isArray(raw)) {
                 return {
                     data: raw,
@@ -166,8 +167,8 @@ export function useBook(id: string | null | undefined) {
         queryKey: bookKeys.detail(id!),
         queryFn: async () => {
             const res = await booksApi.getById(id!)
-            const raw = res.data as any
-            return raw?.data ?? raw
+            const raw = res.data as BookDetail | { data: BookDetail }
+            return 'data' in raw ? raw.data : raw
         },
         enabled: !!id,
     })
@@ -179,7 +180,7 @@ export function useBookCopies(bookId: string | null | undefined) {
         queryKey: bookKeys.copies(bookId!),
         queryFn: async () => {
             const res = await booksApi.getCopies(bookId!)
-            const raw = res.data as any
+            const raw = res.data as BookCopy[] | { data?: BookCopy[] }
             return Array.isArray(raw) ? raw : raw?.data ?? []
         },
         enabled: !!bookId,

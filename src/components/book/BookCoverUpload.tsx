@@ -9,6 +9,7 @@ import 'react-image-crop/dist/ReactCrop.css'
 import { BsCamera, BsUpload, BsXCircle, BsCheck2, BsArrowCounterclockwise } from 'react-icons/bs'
 import { Button } from '@/components/ui/Button'
 import { Spinner } from '@/components/ui/Spinner'
+import apiOrigin from '@/utils/apiOrigin'
 
 interface BookCoverUploadProps {
     currentUrl?: string | null
@@ -65,7 +66,7 @@ function Overlay({ onClose, children }: { onClose: () => void; children: React.R
 export default function BookCoverUpload({
     currentUrl,
     onUploadComplete,
-    apiBase = 'http://192.168.8.135:5122',
+    apiBase = apiOrigin,
 }: BookCoverUploadProps) {
     const [mode, setMode]               = useState<'idle' | 'camera' | 'crop'>('idle')
     const [srcImage, setSrcImage]       = useState<string | null>(null)
@@ -153,8 +154,8 @@ export default function BookCoverUpload({
             onUploadComplete(`${apiBase}${data.url}`) 
             setMode('idle')
             setSrcImage(null)
-        } catch (err: any) {
-            alert(err.message ?? 'Upload failed')
+        } catch (err) {
+            alert(err instanceof Error ? err.message : 'Upload failed')
         } finally {
             setUploading(false)
         }

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useEffect } from 'react'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
@@ -35,7 +35,8 @@ const memberSchema = z.object({
     notes:          z.string().optional(),
 })
 
-type MemberFormValues = z.infer<typeof memberSchema>
+type MemberFormInput = z.input<typeof memberSchema>
+type MemberFormValues = z.output<typeof memberSchema>
 
 // ─── Static options ───────────────────────────────────────────────────────────
 
@@ -74,28 +75,35 @@ const CameraModal = ({ onCapture, onClose }: CameraModalProps) => {
     const streamRef = useRef<MediaStream | null>(null)
     const [ready, setReady] = useState(false)
     const [error, setError] = useState<string | null>(null)
-    const [started, setStarted] = useState(false)
-
-    // Start camera on first render
-    const startCamera = useCallback(async () => {
-        if (started) return
-        setStarted(true)
-        try {
-            const stream = await navigator.mediaDevices.getUserMedia({
-                video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
-            })
-            streamRef.current = stream
-            if (videoRef.current) {
-                videoRef.current.srcObject = stream
-                videoRef.current.onloadedmetadata = () => {
-                    videoRef.current?.play()
-                    setReady(true)
+    useEffect(() => {
+        let cancelled = false
+        const startCamera = async () => {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+                })
+                if (cancelled) {
+                    stream.getTracks().forEach((t) => t.stop())
+                    return
                 }
+                streamRef.current = stream
+                if (videoRef.current) {
+                    videoRef.current.srcObject = stream
+                    videoRef.current.onloadedmetadata = () => {
+                        videoRef.current?.play()
+                        setReady(true)
+                    }
+                }
+            } catch {
+                setError('Camera access denied. Please allow camera permission in your browser and try again.')
             }
-        } catch {
-            setError('Camera access denied. Please allow camera permission in your browser and try again.')
         }
-    }, [started])
+        startCamera()
+        return () => {
+            cancelled = true
+            streamRef.current?.getTracks().forEach((t) => t.stop())
+        }
+    }, [])
 
     const stopCamera = useCallback(() => {
         streamRef.current?.getTracks().forEach((t) => t.stop())
@@ -120,9 +128,6 @@ const CameraModal = ({ onCapture, onClose }: CameraModalProps) => {
         stopCamera()
         onClose()
     }, [stopCamera, onClose])
-
-    // Auto-start
-    if (!started) startCamera()
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
@@ -362,7 +367,7 @@ const MemberFormPage = () => {
         register,
         handleSubmit,
         formState: { errors },
-    } = useForm<MemberFormValues>({
+    } = useForm<MemberFormInput, unknown, MemberFormValues>({
         resolver: zodResolver(memberSchema),
         defaultValues: {
             firstName: '', middleName: '', lastName: '',

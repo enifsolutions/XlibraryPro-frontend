@@ -5,6 +5,7 @@ const appConfig = {
     authenticatedEntryPath: '/dashboard',
     unAuthenticatedEntryPath: '/sign-in',
     locale: 'en',
+    activeNavTranslation: false,
     accessTokenPersistStrategy: 'cookie',  // 'localStorage' | 'sessionStorage' | 'cookie'
 }
 

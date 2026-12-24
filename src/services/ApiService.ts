@@ -5,6 +5,13 @@ import BaseService from './axios/AxiosBase'
 import type { AxiosRequestConfig, AxiosResponse } from 'axios'
 
 const ApiService = {
+    fetchDataWithAxios<Response = unknown, Request = Record<string, unknown>>(
+        param: AxiosRequestConfig<Request>,
+    ) {
+        return BaseService(param).then(
+            (response: AxiosResponse<Response>) => response.data,
+        )
+    },
     fetchData<Response = unknown, Request = Record<string, unknown>>(
         param: AxiosRequestConfig<Request>,
     ) {
