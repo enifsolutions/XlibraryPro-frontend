@@ -240,6 +240,8 @@ const Button = (props: ButtonProps) => {
         <Component
             ref={ref}
             className={classes}
+            // Also while loading, so that a second press cannot submit twice.
+            disabled={unclickable || undefined}
             {...rest}
             onClick={handleClick}
         >

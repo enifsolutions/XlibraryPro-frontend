@@ -17,6 +17,7 @@ import {
 import { receipt, rupees, useFines, usePayFine, useWaiveFine } from '@/hooks/use-fines'
 import type { Fine } from '@/hooks/use-fines'
 import type { ColumnDef } from '@tanstack/react-table'
+import plural from '@/utils/plural'
 
 const tabs: { value: string; label: string; matches: (f: Fine) => boolean }[] = [
     { value: 'all',     label: 'All',     matches: () => true },
@@ -93,6 +94,9 @@ const Summary = ({ fine }: { fine: Fine }) => (
 
 // ─── Payment and waive dialogs ────────────────────────────────────────────────
 
+// The padding keeps the focus ring of an input from being clipped.
+const scrollBody = 'overflow-y-auto max-h-[calc(100dvh-18rem)] px-1'
+
 const PayForm = ({ fine, onClose }: { fine: Fine; onClose: () => void }) => {
     const [notes, setNotes] = useState('')
     const pay = usePayFine()
@@ -112,8 +116,8 @@ const PayForm = ({ fine, onClose }: { fine: Fine; onClose: () => void }) => {
         })
 
     return (
-        <div className="p-6 overflow-y-auto max-h-[85vh]">
-            <div className="flex items-start gap-3 mb-4">
+        <div className="p-6">
+            <div className="flex items-start gap-3 mb-4 pr-6">
                 <div className="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center flex-shrink-0">
                     <BsCurrencyDollar className="w-5 h-5 text-emerald-600" />
                 </div>
@@ -123,36 +127,39 @@ const PayForm = ({ fine, onClose }: { fine: Fine; onClose: () => void }) => {
                 </div>
             </div>
 
-            <Summary fine={fine} />
+            {/* Only the part below the heading scrolls, so nothing passes under the close button. */}
+            <div data-testid="dialog-scroll" className={scrollBody}>
+                <Summary fine={fine} />
 
-            <div className="flex items-center gap-2 mb-3 text-sm text-gray-400">
-                <BsReceipt className="w-3.5 h-3.5" />
-                The receipt number is generated on save
-            </div>
+                <div className="flex items-center gap-2 mb-3 text-sm text-gray-400">
+                    <BsReceipt className="w-3.5 h-3.5" />
+                    The receipt number is generated on save
+                </div>
 
-            <FormItem label="Notes">
-                <Input
-                    textArea
-                    rows={2}
-                    aria-label="Payment notes"
-                    placeholder="Any additional notes"
-                    maxLength={500}
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                />
-            </FormItem>
+                <FormItem label="Notes">
+                    <Input
+                        textArea
+                        rows={2}
+                        aria-label="Payment notes"
+                        placeholder="Any additional notes"
+                        maxLength={500}
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                    />
+                </FormItem>
 
-            <div className="flex justify-end gap-2">
-                <Button variant="plain" type="button" onClick={onClose}>Cancel</Button>
-                <Button
-                    type="button"
-                    variant="solid"
-                    icon={<BsCheckCircle className="w-4 h-4" />}
-                    loading={pay.isPending}
-                    onClick={confirm}
-                >
-                    Confirm Payment
-                </Button>
+                <div className="flex flex-wrap justify-end gap-2">
+                    <Button variant="plain" type="button" onClick={onClose}>Cancel</Button>
+                    <Button
+                        type="button"
+                        variant="solid"
+                        icon={<BsCheckCircle className="w-4 h-4" />}
+                        loading={pay.isPending}
+                        onClick={confirm}
+                    >
+                        Confirm Payment
+                    </Button>
+                </div>
             </div>
         </div>
     )
@@ -178,8 +185,8 @@ const WaiveForm = ({ fine, onClose }: { fine: Fine; onClose: () => void }) => {
     }
 
     return (
-        <form className="p-6 overflow-y-auto max-h-[85vh]" onSubmit={confirm}>
-            <div className="flex items-start gap-3 mb-4">
+        <form className="p-6" onSubmit={confirm}>
+            <div className="flex items-start gap-3 mb-4 pr-6">
                 <div className="w-10 h-10 rounded-full bg-amber-100 dark:bg-amber-500/20 flex items-center justify-center flex-shrink-0">
                     <BsExclamationTriangle className="w-4 h-4 text-amber-600" />
                 </div>
@@ -189,30 +196,30 @@ const WaiveForm = ({ fine, onClose }: { fine: Fine; onClose: () => void }) => {
                 </div>
             </div>
 
-            <Summary fine={fine} />
+            <div className={scrollBody}>
+                <Summary fine={fine} />
 
-            <FormItem label="Waive Reason" asterisk>
-                <Input
-                    aria-label="Waive reason"
-                    placeholder="e.g. First offence"
-                    maxLength={300}
-                    value={waiveReason}
-                    onChange={(e) => setWaiveReason(e.target.value)}
-                />
-            </FormItem>
+                <FormItem label="Waive Reason" asterisk>
+                    <Input
+                        aria-label="Waive reason"
+                        placeholder="e.g. First offence"
+                        maxLength={300}
+                        value={waiveReason}
+                        onChange={(e) => setWaiveReason(e.target.value)}
+                    />
+                </FormItem>
 
-            <div className="flex justify-end gap-2">
-                <Button variant="plain" type="button" onClick={onClose}>Cancel</Button>
-                <Button
-                    type="submit"
-                    variant="solid"
-                    loading={waive.isPending}
-                    disabled={!waiveReason.trim()}
-                    // The Button component only styles "disabled"; this tells screen readers too.
-                    aria-disabled={!waiveReason.trim()}
-                >
-                    Confirm Waive
-                </Button>
+                <div className="flex flex-wrap justify-end gap-2">
+                    <Button variant="plain" type="button" onClick={onClose}>Cancel</Button>
+                    <Button
+                        type="submit"
+                        variant="solid"
+                        loading={waive.isPending}
+                        disabled={!waiveReason.trim()}
+                    >
+                        Confirm Waive
+                    </Button>
+                </div>
             </div>
         </form>
     )
@@ -381,7 +388,7 @@ const FinesPage = () => {
                             <span className="text-xs text-gray-500 dark:text-gray-400">Pending Fines</span>
                         </div>
                         <p className="text-2xl font-bold text-red-700 dark:text-red-300">{rupees(totalPending)}</p>
-                        <p className="text-xs text-gray-400 mt-0.5">{of('pending').length} unpaid records</p>
+                        <p className="text-xs text-gray-400 mt-0.5">{plural(of('pending').length, 'unpaid record')}</p>
                     </div>
                     <div className="rounded-xl p-4 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-100 dark:border-emerald-500/20">
                         <div className="flex items-center gap-2 mb-1">
@@ -389,7 +396,7 @@ const FinesPage = () => {
                             <span className="text-xs text-gray-500 dark:text-gray-400">Total Collected</span>
                         </div>
                         <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">{rupees(totalCollected)}</p>
-                        <p className="text-xs text-gray-400 mt-0.5">{of('paid').length} paid records</p>
+                        <p className="text-xs text-gray-400 mt-0.5">{plural(of('paid').length, 'paid record')}</p>
                     </div>
                     <div className="rounded-xl p-4 bg-gray-50 dark:bg-gray-700/30 border border-gray-100 dark:border-gray-700">
                         <div className="flex items-center gap-2 mb-1">

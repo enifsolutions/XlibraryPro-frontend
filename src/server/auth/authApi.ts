@@ -17,6 +17,7 @@ export type ApiAuth = {
 export type ApiAuthResult =
     | { kind: 'ok'; auth: ApiAuth }
     | { kind: 'refused' }
+    | { kind: 'limited' }
     | { kind: 'unavailable' }
 
 const post = (path: string, body: object, accessToken?: string) =>
@@ -37,6 +38,7 @@ const signInCall = async (path: string, body: object): Promise<ApiAuthResult> =>
         if (response.ok) {
             return { kind: 'ok', auth: (await response.json()) as ApiAuth }
         }
+        if (response.status === 429) return { kind: 'limited' }
         return { kind: response.status === 401 ? 'refused' : 'unavailable' }
     } catch {
         return { kind: 'unavailable' }

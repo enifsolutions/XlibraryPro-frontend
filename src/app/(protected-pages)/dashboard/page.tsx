@@ -267,8 +267,8 @@ const DashboardPage = () => {
                                                 </span>
                                             </div>
                                             <div className="flex-1 min-w-0">
-                                                <p className="text-sm font-medium truncate">{o.bookTitle}</p>
-                                                <p className="text-xs text-gray-400 dark:text-gray-500 truncate">{o.memberName}</p>
+                                                <p className="text-sm font-medium break-words">{o.bookTitle}</p>
+                                                <p className="text-xs text-gray-400 dark:text-gray-500 break-words">{o.memberName}</p>
                                             </div>
                                             <div
                                                 className="flex-shrink-0 flex items-center gap-1 text-red-500 dark:text-red-400"

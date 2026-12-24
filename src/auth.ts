@@ -4,6 +4,7 @@ import type { JWT } from 'next-auth/jwt'
 import appConfig from '@/configs/app.config'
 import authConfig from '@/configs/auth.config'
 import { apiLogout, apiRefresh } from '@/server/auth/authApi'
+import { refreshSession } from '@/server/auth/refresh'
 
 const config: NextAuthConfig = {
     pages: {
@@ -25,23 +26,8 @@ export const { handlers } = NextAuth({
     callbacks: {
         async jwt(params) {
             const token = (await authConfig.callbacks.jwt(params)) as JWT
-            if (params.user || token.accessExpires - Date.now() > 60_000) {
-                return token
-            }
-            const result = await apiRefresh(token.refreshToken)
-            // Refused means signed out, deactivated or expired: the session ends.
-            if (result.kind === 'refused') return null
-            if (result.kind === 'unavailable') return token
-            const { user, accessToken, expiresIn, refreshToken } = result.auth
-            return {
-                ...token,
-                name: user.name,
-                email: user.email,
-                authority: user.permissions,
-                accessToken,
-                accessExpires: Date.now() + expiresIn * 1000,
-                refreshToken,
-            }
+            if (params.user) return token
+            return refreshSession(token, apiRefresh)
         },
         async session(params) {
             const session = (await authConfig.callbacks.session(

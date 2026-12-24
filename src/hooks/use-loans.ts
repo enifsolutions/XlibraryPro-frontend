@@ -1,8 +1,9 @@
 // src/hooks/use-loans.ts
 // TanStack Query hooks for tblloan
 
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
+import type { AxiosResponse } from 'axios'
 import { booksApi, finesApi, loansApi } from '@/services/ApiService'
 import { bookKeys } from '@/hooks/use-books'
 import { fineKeys } from '@/hooks/use-fines'
@@ -53,28 +54,70 @@ export interface IssueLoanPayload {
     notes?: string
 }
 
+export interface LoanQuery {
+    status?: 'active' | 'overdue' | 'returned'
+    search?: string
+    page: number
+    pageSize: number
+}
+
+export interface LoanPage {
+    loans: Loan[]
+    /** How many loans match, over all pages */
+    total: number
+}
+
+export interface LoanSummary {
+    totalLoans: number
+    activeLoans: number
+    overdueLoans: number
+    returnedLoans: number
+    overdueMembers: number
+    /** Open days late, added up over every overdue loan */
+    overdueDays: number
+    maxDaysOverdue: number
+}
+
 // ─── Query keys ───────────────────────────────────────────────────────────────
 
 export const loanKeys = {
     all:     ['loans'] as const,
-    list:    () => [...loanKeys.all, 'list'] as const,
-    overdue: () => [...loanKeys.all, 'overdue'] as const,
+    list:    (query: LoanQuery) => [...loanKeys.all, 'list', query] as const,
+    overdue: (query: Omit<LoanQuery, 'status'>) => [...loanKeys.all, 'overdue', query] as const,
+    summary: () => [...loanKeys.all, 'summary'] as const,
     dueDate: () => [...loanKeys.all, 'due-date'] as const,
 }
 
 // ─── Hooks ────────────────────────────────────────────────────────────────────
 
-export function useLoans() {
-    return useQuery<Loan[]>({
-        queryKey: loanKeys.list(),
-        queryFn: async () => (await loansApi.getAll()).data as Loan[],
+/** The API gives one page as a plain array and the number of matches in a header. */
+const toPage = (response: AxiosResponse): LoanPage => ({
+    loans: response.data as Loan[],
+    total: Number(response.headers['x-total-count'] ?? 0),
+})
+
+export function useLoans(query: LoanQuery) {
+    return useQuery<LoanPage>({
+        queryKey: loanKeys.list(query),
+        queryFn: async () => toPage(await loansApi.getAll(query)),
+        // The old rows stay while the next page or search is loading.
+        placeholderData: keepPreviousData,
     })
 }
 
-export function useOverdueLoans() {
-    return useQuery<Loan[]>({
-        queryKey: loanKeys.overdue(),
-        queryFn: async () => (await loansApi.getOverdue()).data as Loan[],
+export function useOverdueLoans(query: Omit<LoanQuery, 'status'>) {
+    return useQuery<LoanPage>({
+        queryKey: loanKeys.overdue(query),
+        queryFn: async () => toPage(await loansApi.getOverdue(query)),
+        placeholderData: keepPreviousData,
+    })
+}
+
+/** Counts over every loan, whatever the list is searching for. */
+export function useLoanSummary() {
+    return useQuery<LoanSummary>({
+        queryKey: loanKeys.summary(),
+        queryFn: async () => (await loansApi.getSummary()).data as LoanSummary,
     })
 }
 

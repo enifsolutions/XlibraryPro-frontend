@@ -170,8 +170,6 @@ const IssueLoanPage = () => {
                         icon={<BsSave className="w-4 h-4" />}
                         loading={issue.isPending}
                         disabled={!canSubmit}
-                        // The shared Button only styles itself as disabled.
-                        aria-disabled={!canSubmit}
                         onClick={submit}
                     >
                         Issue Loan
