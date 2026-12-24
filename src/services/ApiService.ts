@@ -72,7 +72,7 @@ export const loansApi = {
 export const finesApi = {
     getAll:    (params?: object)           => ApiService.fetchData({ url: '/fines',                method: 'get',  params }),
     getById:   (id: string)                => ApiService.fetchData({ url: `/fines/${id}`,          method: 'get' }),
-    getPending: ()                         => ApiService.fetchData({ url: '/fines/pending',        method: 'get' }),
+    getByLoan: (loanId: number)            => ApiService.fetchData({ url: `/fines/loan/${loanId}`, method: 'get' }),
     pay:       (id: string, data: unknown) => ApiService.fetchData({ url: `/fines/${id}/pay`,      method: 'post', data }),
     waive:     (id: string, data: unknown) => ApiService.fetchData({ url: `/fines/${id}/waive`,    method: 'post', data }),
 }

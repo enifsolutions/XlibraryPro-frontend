@@ -8,7 +8,7 @@ import Tabs from '@/components/ui/Tabs'
 import DataTable from '@/components/shared/DataTable'
 import { BsSearch, BsPlus, BsArrowReturnLeft, BsArrowRepeat, BsUpcScan } from 'react-icons/bs'
 import { useRouter } from 'next/navigation'
-import ReturnLoanDialog from '@/components/library/ReturnLoanDialog'
+import ReturnLoanDialog, { fineNotice } from '@/components/library/ReturnLoanDialog'
 import { notify, reason } from '@/components/library/shared'
 import { useLoans, useRenewLoan, useReturnByBarcode } from '@/hooks/use-loans'
 import type { Loan } from '@/hooks/use-loans'
@@ -84,7 +84,7 @@ const ScanReturn = () => {
         if (!barcode.trim() || giveBack.isPending) return
         giveBack.mutate(barcode.trim(), {
             onSuccess: (loan) => {
-                notify('success', 'Book Returned', `${loan.bookTitle} was returned by ${loan.memberName}.`)
+                notify('success', 'Book Returned', `${loan.bookTitle} was returned by ${loan.memberName}.${fineNotice(loan.fine)}`)
                 setBarcode('')
             },
             onError: (error) => {

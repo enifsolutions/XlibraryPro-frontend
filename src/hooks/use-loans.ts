@@ -2,8 +2,11 @@
 // TanStack Query hooks for tblloan
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { booksApi, loansApi } from '@/services/ApiService'
+import { isAxiosError } from 'axios'
+import { booksApi, finesApi, loansApi } from '@/services/ApiService'
 import { bookKeys } from '@/hooks/use-books'
+import { fineKeys } from '@/hooks/use-fines'
+import type { Fine } from '@/hooks/use-fines'
 import type { BookCopy } from '@/hooks/use-books'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -110,6 +113,7 @@ function useLoanMutation<TInput, TResult>(mutationFn: (input: TInput) => Promise
         onSettled: () => {
             qc.invalidateQueries({ queryKey: loanKeys.all })
             qc.invalidateQueries({ queryKey: bookKeys.all })
+            qc.invalidateQueries({ queryKey: fineKeys.all })
         },
     })
 }
@@ -119,14 +123,29 @@ export function useIssueLoan() {
         (await loansApi.issue(payload)).data as number)
 }
 
+/** `fine` is undefined when it could not be read. */
+export type ReturnedLoan = Loan & { fine: Fine | null | undefined }
+
+/** The return is already saved, so a fine that cannot be read must not fail it. */
+async function withFine(loan: Loan): Promise<ReturnedLoan> {
+    if (!loan.returnDate || loan.returnDate <= loan.dueDate) return { ...loan, fine: null }
+    try {
+        return { ...loan, fine: (await finesApi.getByLoan(loan.loanId)).data as Fine }
+    } catch (error) {
+        // 404 when there was nothing to charge.
+        const notFound = isAxiosError(error) && error.response?.status === 404
+        return { ...loan, fine: notFound ? null : undefined }
+    }
+}
+
 export function useReturnLoan() {
     return useLoanMutation(async (loanId: number) =>
-        (await loansApi.return(String(loanId))).data as Loan)
+        withFine((await loansApi.return(String(loanId))).data as Loan))
 }
 
 export function useReturnByBarcode() {
     return useLoanMutation(async (barcode: string) =>
-        (await loansApi.returnByBarcode(barcode)).data as Loan)
+        withFine((await loansApi.returnByBarcode(barcode)).data as Loan))
 }
 
 export function useRenewLoan() {

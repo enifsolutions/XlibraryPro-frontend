@@ -1,235 +1,219 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState } from 'react'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
 import Tabs from '@/components/ui/Tabs'
 import Dialog from '@/components/ui/Dialog'
-import { Form, FormItem } from '@/components/ui/Form'
-import DataTable, { OnSortParam } from '@/components/shared/DataTable'
+import { FormItem } from '@/components/ui/Form'
+import DataTable from '@/components/shared/DataTable'
+import { notify, reason } from '@/components/library/shared'
 import {
     BsSearch, BsCurrencyDollar, BsCheckCircle,
     BsClock, BsExclamationTriangle, BsReceipt,
 } from 'react-icons/bs'
+import { receipt, rupees, useFines, usePayFine, useWaiveFine } from '@/hooks/use-fines'
+import type { Fine } from '@/hooks/use-fines'
 import type { ColumnDef } from '@tanstack/react-table'
 
-// ─── Types — aligned with tblFine ────────────────────────────────────────────
-
-type Fine = {
-    fineId: string
-    loanId: string
-    entranceId: string
-    memberName: string
-    memberInitials: string
-    bookTitle: string
-    barcode: string
-    dueDate: string
-    daysOverdue: number
-    fineAmount: number       // calculated: daysOverdue × fineRate
-    amountPaid?: number      // tblFine.amount_paid
-    paymentDate?: string     // tblFine.payment_date
-    reason?: string          // tblFine.reason
-    receiptNumber?: string   // tblFine.receipt_number
-    notes?: string           // tblFine.notes
-    status: 'Pending' | 'Paid' | 'Waived'
-}
-
-// ─── Mock data ────────────────────────────────────────────────────────────────
-
-const FINE_RATE = 50
-
-const mockFines: Fine[] = [
-    { fineId:'1', loanId:'2',  entranceId:'2', memberName:'Nimasha R.',  memberInitials:'NR', bookTitle:'Clean Code',                 barcode:'BC002', dueDate:'2026-04-22', daysOverdue:7,  fineAmount:7*FINE_RATE,  status:'Pending' },
-    { fineId:'2', loanId:'5',  entranceId:'5', memberName:'Kasun A.',    memberInitials:'KA', bookTitle:'Rich Dad Poor Dad',          barcode:'BC005', dueDate:'2026-04-18', daysOverdue:11, fineAmount:11*FINE_RATE, status:'Pending' },
-    { fineId:'3', loanId:'7',  entranceId:'3', memberName:'Priya M.',    memberInitials:'PM', bookTitle:'Design of Everyday Things',  barcode:'BC007', dueDate:'2026-04-15', daysOverdue:14, fineAmount:14*FINE_RATE, status:'Pending' },
-    { fineId:'4', loanId:'11', entranceId:'8', memberName:'Sachini L.',  memberInitials:'SL', bookTitle:'Brave New World',            barcode:'BC011', dueDate:'2026-04-28', daysOverdue:1,  fineAmount:1*FINE_RATE,  status:'Pending' },
-    { fineId:'5', loanId:'12', entranceId:'9', memberName:'Nuwan S.',    memberInitials:'NS', bookTitle:'Think and Grow Rich',        barcode:'BC012', dueDate:'2026-04-25', daysOverdue:4,  fineAmount:4*FINE_RATE,  status:'Pending' },
-    { fineId:'6', loanId:'3',  entranceId:'1', memberName:'Ashan Perera',memberInitials:'AP', bookTitle:'Atomic Habits',              barcode:'BC003', dueDate:'2026-03-10', daysOverdue:5,  fineAmount:5*FINE_RATE,  status:'Paid',   amountPaid:250, paymentDate:'2026-03-16', receiptNumber:'REC-001', reason:'Overdue return' },
-    { fineId:'7', loanId:'4',  entranceId:'3', memberName:'Dilshan K.',  memberInitials:'DK', bookTitle:'The Alchemist',              barcode:'BC004', dueDate:'2026-03-01', daysOverdue:3,  fineAmount:3*FINE_RATE,  status:'Paid',   amountPaid:150, paymentDate:'2026-03-05', receiptNumber:'REC-002', reason:'Overdue return' },
-    { fineId:'8', loanId:'6',  entranceId:'4', memberName:'Sanduni M.',  memberInitials:'SM', bookTitle:'Sapiens',                   barcode:'BC006', dueDate:'2026-02-20', daysOverdue:2,  fineAmount:2*FINE_RATE,  status:'Waived', reason:'First offence waiver' },
+const tabs: { value: string; label: string; matches: (f: Fine) => boolean }[] = [
+    { value: 'all',     label: 'All',     matches: () => true },
+    { value: 'pending', label: 'Pending', matches: (f) => f.fineStatus === 'Pending' },
+    { value: 'paid',    label: 'Paid',    matches: (f) => f.fineStatus === 'Paid' },
+    { value: 'waived',  label: 'Waived',  matches: (f) => f.fineStatus === 'Waived' },
 ]
 
-const today = new Date().toISOString().split('T')[0]
+const statusStyles: Record<Fine['fineStatus'], string> = {
+    Pending: 'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300',
+    Paid:    'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300',
+    Waived:  'bg-gray-100 text-gray-600 dark:bg-gray-500/20 dark:text-gray-400',
+}
 
-// ─── Status pill ──────────────────────────────────────────────────────────────
+// Narrow screens: the hidden columns are repeated inside the cells that stay.
+// Columns: member, book, due date, overdue, fine, paid, status, actions.
+const narrowColumns = [
+    'max-2xl:[&_th:nth-child(3)]:hidden max-2xl:[&_td:nth-child(3)]:hidden',
+    'max-2xl:[&_th:nth-child(4)]:hidden max-2xl:[&_td:nth-child(4)]:hidden',
+    'max-xl:[&_th:nth-child(6)]:hidden max-xl:[&_td:nth-child(6)]:hidden',
+    'max-xl:[&_th:nth-child(7)]:hidden max-xl:[&_td:nth-child(7)]:hidden',
+    'max-md:[&_th:nth-child(1)]:hidden max-md:[&_td:nth-child(1):not([colspan])]:hidden',
+    'max-md:[&_th:nth-child(5)]:hidden max-md:[&_td:nth-child(5)]:hidden',
+    'max-2xl:[&_th]:px-3 max-2xl:[&_td]:px-3 max-xl:[&_th]:px-2 max-xl:[&_td]:px-2',
+].join(' ')
 
-const StatusPill = ({ status }: { status: Fine['status'] }) => {
-    const styles = {
-        Pending: 'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300',
-        Paid:    'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300',
-        Waived:  'bg-gray-100 text-gray-600 dark:bg-gray-500/20 dark:text-gray-400',
+const StatusPill = ({ status }: { status: Fine['fineStatus'] }) => (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${statusStyles[status]}`}>
+        {status}
+    </span>
+)
+
+/** How a fine was closed: the money and receipt, or why it was waived. */
+const Outcome = ({ fine }: { fine: Fine }) => {
+    if (fine.fineStatus === 'Paid') {
+        return (
+            <div>
+                <p className="text-sm font-medium whitespace-nowrap">{rupees(fine.amountPaid)}</p>
+                <p className="text-xs text-gray-400 font-mono whitespace-nowrap">
+                    {fine.receiptNumber !== null && receipt(fine.receiptNumber)}
+                </p>
+                <p className="text-xs text-gray-400 whitespace-nowrap">{fine.paymentDate}</p>
+            </div>
+        )
     }
+    if (fine.fineStatus === 'Waived') {
+        return <p className="text-xs text-gray-500 max-w-[180px] break-words">{fine.waiveReason}</p>
+    }
+    return <span className="text-sm text-gray-400">—</span>
+}
+
+const Detail = ({ label, value }: { label: string; value: string }) => (
+    <div className="flex justify-between gap-3 text-sm">
+        <span className="text-gray-500">{label}</span>
+        <span className="font-medium text-right min-w-0 break-words">{value}</span>
+    </div>
+)
+
+const Summary = ({ fine }: { fine: Fine }) => (
+    <div className="bg-gray-50 dark:bg-gray-700/30 rounded-xl p-4 mb-4 space-y-2">
+        <Detail label="Member" value={fine.memberName} />
+        <Detail label="Book" value={fine.bookTitle} />
+        <Detail label="Barcode" value={fine.barcode ?? '—'} />
+        <Detail label="Due date" value={fine.dueDate} />
+        <Detail label="Returned" value={fine.returnDate ?? '—'} />
+        {fine.daysOverdue !== null && <Detail label="Days overdue" value={`${fine.daysOverdue} days`} />}
+        {fine.ratePerDay !== null && <Detail label="Rate" value={`${rupees(fine.ratePerDay)} / day`} />}
+        <div className="flex justify-between text-sm font-semibold border-t border-gray-200 dark:border-gray-600 pt-2">
+            <span className="text-red-600">Total Fine</span>
+            <span className="text-red-600 text-base">{rupees(fine.fineAmount)}</span>
+        </div>
+    </div>
+)
+
+// ─── Payment and waive dialogs ────────────────────────────────────────────────
+
+const PayForm = ({ fine, onClose }: { fine: Fine; onClose: () => void }) => {
+    const [notes, setNotes] = useState('')
+    const pay = usePayFine()
+
+    const confirm = () =>
+        pay.mutate({ fineId: fine.fineId, notes }, {
+            onSuccess: (paid) => {
+                notify('success', 'Fine Paid', paid.receiptNumber === null
+                    ? 'The payment was saved.'
+                    : `Receipt ${receipt(paid.receiptNumber)} for ${rupees(paid.amountPaid)}.`)
+                onClose()
+            },
+            onError: (error) => {
+                notify('danger', 'Not Paid', reason(error, 'Could not save the payment.'))
+                onClose()
+            },
+        })
+
     return (
-        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${styles[status]}`}>
-            {status}
-        </span>
+        <div className="p-6 overflow-y-auto max-h-[85vh]">
+            <div className="flex items-start gap-3 mb-4">
+                <div className="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center flex-shrink-0">
+                    <BsCurrencyDollar className="w-5 h-5 text-emerald-600" />
+                </div>
+                <div>
+                    <h5 className="font-semibold">Collect Fine Payment</h5>
+                    <p className="text-sm text-gray-500 mt-0.5">The full amount is collected</p>
+                </div>
+            </div>
+
+            <Summary fine={fine} />
+
+            <div className="flex items-center gap-2 mb-3 text-sm text-gray-400">
+                <BsReceipt className="w-3.5 h-3.5" />
+                The receipt number is generated on save
+            </div>
+
+            <FormItem label="Notes">
+                <Input
+                    textArea
+                    rows={2}
+                    aria-label="Payment notes"
+                    placeholder="Any additional notes"
+                    maxLength={500}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                />
+            </FormItem>
+
+            <div className="flex justify-end gap-2">
+                <Button variant="plain" type="button" onClick={onClose}>Cancel</Button>
+                <Button
+                    type="button"
+                    variant="solid"
+                    icon={<BsCheckCircle className="w-4 h-4" />}
+                    loading={pay.isPending}
+                    onClick={confirm}
+                >
+                    Confirm Payment
+                </Button>
+            </div>
+        </div>
     )
 }
 
-// ─── Payment dialog ───────────────────────────────────────────────────────────
-
-const PaymentDialog = ({
-    isOpen, fine, onClose,
-}: { isOpen: boolean; fine: Fine | null; onClose: () => void }) => {
-    const [amountPaid, setAmountPaid] = useState('')
-    // const [receiptNumber, setReceiptNumber] = useState('')
-    const [paymentDate, setPaymentDate] = useState(today)
-    const [reason, setReason] = useState('Overdue return')
-    const [notes, setNotes] = useState('')
-    const [isWaiving, setIsWaiving] = useState(false)
+const WaiveForm = ({ fine, onClose }: { fine: Fine; onClose: () => void }) => {
     const [waiveReason, setWaiveReason] = useState('')
+    const waive = useWaiveFine()
 
-    // Pre-fill amount when fine changes
-    if (fine && amountPaid === '') setAmountPaid(String(fine.fineAmount))
-
-    const handleClose = () => {
-        setAmountPaid('')
-        // setReceiptNumber('')
-        setPaymentDate(today)
-        setReason('Overdue return')
-        setNotes('')
-        onClose()
-        setIsWaiving(false)
-        setWaiveReason('')
+    const confirm = (event: React.FormEvent) => {
+        event.preventDefault()
+        if (!waiveReason.trim() || waive.isPending) return
+        waive.mutate({ fineId: fine.fineId, reason: waiveReason.trim() }, {
+            onSuccess: () => {
+                notify('success', 'Fine Waived', `The fine for ${fine.bookTitle} was waived.`)
+                onClose()
+            },
+            onError: (error) => {
+                notify('danger', 'Not Waived', reason(error, 'Could not waive the fine.'))
+                onClose()
+            },
+        })
     }
 
-    if (!fine) return null
-
     return (
-        <Dialog isOpen={isOpen} onClose={handleClose} width={480}>
-            <div className="p-6 overflow-y-auto max-h-[85vh]">
-                {/* Header */}
-                <div className="flex items-start gap-3 mb-5">
-                    <div className="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center flex-shrink-0">
-                        <BsCurrencyDollar className="w-5 h-5 text-emerald-600" />
-                    </div>
-                    <div>
-                        <h5 className="font-semibold">Collect Fine Payment</h5>
-                        <p className="text-sm text-gray-500 mt-0.5">{fine.bookTitle}</p>
-                    </div>
+        <form className="p-6 overflow-y-auto max-h-[85vh]" onSubmit={confirm}>
+            <div className="flex items-start gap-3 mb-4">
+                <div className="w-10 h-10 rounded-full bg-amber-100 dark:bg-amber-500/20 flex items-center justify-center flex-shrink-0">
+                    <BsExclamationTriangle className="w-4 h-4 text-amber-600" />
                 </div>
-
-                {/* Fine summary */}
-                <div className="bg-gray-50 dark:bg-gray-700/30 rounded-xl p-4 mb-4 space-y-2">
-                    <div className="flex justify-between text-sm">
-                        <span className="text-gray-500">Member</span>
-                        <span className="font-medium">{fine.memberName}</span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                        <span className="text-gray-500">Barcode</span>
-                        <span className="font-mono text-xs">{fine.barcode}</span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                        <span className="text-gray-500">Due date</span>
-                        <span className="font-medium">{fine.dueDate}</span>
-                    </div>
-                    <div className="border-t border-gray-200 dark:border-gray-600 pt-2 mt-1 space-y-1.5">
-                        <div className="flex justify-between text-sm">
-                            <span className="text-gray-500">Days overdue</span>
-                            <span className="text-red-600 font-medium">{fine.daysOverdue} days</span>
-                        </div>
-                        <div className="flex justify-between text-sm">
-                            <span className="text-gray-500">Rate</span>
-                            <span className="text-gray-600">Rs {FINE_RATE} / day</span>
-                        </div>
-                        <div className="flex justify-between text-sm font-semibold border-t border-gray-200 dark:border-gray-600 pt-1.5">
-                            <span className="text-red-600">Total Fine</span>
-                            <span className="text-red-600 text-base">Rs {fine.fineAmount.toLocaleString()}</span>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Payment form — maps to tblFine columns */}
-                <Form>
-                    <div className="grid grid-cols-2 gap-3 mb-3">
-                        <FormItem label="Amount Paid (Rs)">
-                            <Input
-                                type="number"
-                                value={amountPaid}
-                                onChange={(e) => setAmountPaid(e.target.value)}
-                                min="0"
-                            />
-                        </FormItem>
-                        <FormItem label="Receipt Number">
-                            <div className="flex items-center gap-2 h-10 px-3 rounded-lg bg-gray-100 dark:bg-gray-700 border border-gray-200 dark:border-gray-600">
-                                <BsReceipt className="w-3.5 h-3.5 text-gray-400" />
-                                <span className="text-sm text-gray-400 italic">Auto-generated on save</span>
-                            </div>
-                        </FormItem>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 mb-3">
-                        <FormItem label="Payment Date">
-                            <Input
-                                type="date"
-                                value={paymentDate}
-                                onChange={(e) => setPaymentDate(e.target.value)}
-                            />
-                        </FormItem>
-                        <FormItem label="Reason">
-                            <Input
-                                value={reason}
-                                onChange={(e) => setReason(e.target.value)}
-                            />
-                        </FormItem>
-                    </div>
-                    <FormItem label="Notes">
-                        <Input
-                            textArea
-                            rows={2}
-                            placeholder="Any additional notes"
-                            value={notes}
-                            onChange={(e) => setNotes(e.target.value)}
-                        />
-                    </FormItem>
-                </Form>
-
-                {/* Waive option */}
-                {/* Waive reason — shown only when waiving */}
-                {isWaiving && (
-                    <FormItem label="Waive Reason" className="mt-3">
-                        <Input
-                            placeholder="e.g. First offence, librarian discretion…"
-                            value={waiveReason}
-                            onChange={(e) => setWaiveReason(e.target.value)}
-                        />
-                    </FormItem>
-                )}
-
-                <div className="flex items-center justify-between mt-4">
-                    <Button
-                        type="button"
-                        variant="plain"
-                        customColorClass={() => 'text-amber-600 hover:bg-amber-50 border-amber-200 dark:hover:bg-amber-500/10'}
-                        onClick={() => setIsWaiving(!isWaiving)}
-                    >
-                        {isWaiving ? 'Cancel Waive' : 'Waive Fine'}
-                    </Button>
-                    <div className="flex gap-2">
-                        <Button variant="plain" onClick={handleClose}>Cancel</Button>
-                        {isWaiving ? (
-                            <Button
-                                type="button"
-                                variant="solid"
-                                customColorClass={() => 'bg-amber-500 hover:bg-amber-600 text-white border-amber-500'}
-                                onClick={handleClose}
-                            >
-                                Confirm Waive
-                            </Button>
-                        ) : (
-                            <Button
-                                type="button"
-                                variant="solid"
-                                icon={<BsCheckCircle className="w-4 h-4" />}
-                                onClick={handleClose}
-                            >
-                                Confirm Payment
-                            </Button>
-                        )}
-                    </div>
+                <div>
+                    <h5 className="font-semibold">Waive Fine</h5>
+                    <p className="text-sm text-gray-500 mt-0.5">This cannot be undone</p>
                 </div>
             </div>
-        </Dialog>
+
+            <Summary fine={fine} />
+
+            <FormItem label="Waive Reason" asterisk>
+                <Input
+                    aria-label="Waive reason"
+                    placeholder="e.g. First offence"
+                    maxLength={300}
+                    value={waiveReason}
+                    onChange={(e) => setWaiveReason(e.target.value)}
+                />
+            </FormItem>
+
+            <div className="flex justify-end gap-2">
+                <Button variant="plain" type="button" onClick={onClose}>Cancel</Button>
+                <Button
+                    type="submit"
+                    variant="solid"
+                    loading={waive.isPending}
+                    disabled={!waiveReason.trim()}
+                    // The Button component only styles "disabled"; this tells screen readers too.
+                    aria-disabled={!waiveReason.trim()}
+                >
+                    Confirm Waive
+                </Button>
+            </div>
+        </form>
     )
 }
 
@@ -240,79 +224,70 @@ const FinesPage = () => {
     const [activeTab, setActiveTab] = useState('all')
     const [pageIndex, setPageIndex] = useState(1)
     const [pageSize, setPageSize] = useState(10)
-    const [sorting, setSorting] = useState<OnSortParam>({ key: '', order: '' })
-    const [payFine, setPayFine] = useState<Fine | null>(null)
-    
-    
-    const tabFilters: Record<string, Fine['status'][]> = {
-        all:     ['Pending', 'Paid', 'Waived'],
-        pending: ['Pending'],
-        paid:    ['Paid'],
-        waived:  ['Waived'],
-    }
+    const [selected, setSelected] = useState<{ fine: Fine; action: 'pay' | 'waive' } | null>(null)
 
-    const filtered = mockFines.filter((f) => {
-        const matchTab = tabFilters[activeTab].includes(f.status)
-        const q = search.toLowerCase()
-        const matchSearch =
-            f.memberName.toLowerCase().includes(q) ||
-            f.bookTitle.toLowerCase().includes(q) ||
-            f.barcode.toLowerCase().includes(q) ||
-            (f.receiptNumber ?? '').toLowerCase().includes(q)
-        return matchTab && matchSearch
-    })
+    const { data: fines = [], isLoading, isError } = useFines()
 
-    const counts = {
-        all:     mockFines.length,
-        pending: mockFines.filter((f) => f.status === 'Pending').length,
-        paid:    mockFines.filter((f) => f.status === 'Paid').length,
-        waived:  mockFines.filter((f) => f.status === 'Waived').length,
-    }
+    const term = search.trim().toLowerCase()
+    const tab = tabs.find((t) => t.value === activeTab) ?? tabs[0]
+    const filtered = fines.filter((f) =>
+        tab.matches(f) &&
+        (!term || [f.memberName, f.bookTitle, f.barcode, f.receiptNumber === null ? null : receipt(f.receiptNumber)]
+            .some((v) => v?.toLowerCase().includes(term))),
+    )
+    // Closing a fine can leave the current page past the end.
+    const page = Math.min(pageIndex, Math.max(1, Math.ceil(filtered.length / pageSize)))
+    const rows = filtered.slice((page - 1) * pageSize, page * pageSize)
 
-    const totalPending = mockFines
-        .filter((f) => f.status === 'Pending')
-        .reduce((sum, f) => sum + f.fineAmount, 0)
-
-    const totalCollected = mockFines
-        .filter((f) => f.status === 'Paid')
-        .reduce((sum, f) => sum + (f.amountPaid ?? 0), 0)
+    const of = (value: string) => fines.filter(tabs.find((t) => t.value === value)!.matches)
+    const totalPending = of('pending').reduce((sum, f) => sum + f.fineAmount, 0)
+    const totalCollected = of('paid').reduce((sum, f) => sum + f.amountPaid, 0)
 
     const columns: ColumnDef<Fine>[] = [
         {
             header: 'Member',
             accessorKey: 'memberName',
-            cell: ({ row }) => (
-                <div className="flex items-center gap-2.5">
-                    <div className="w-7 h-7 rounded-full bg-red-100 dark:bg-red-500/20 flex items-center justify-center flex-shrink-0">
-                        <span className="text-[10px] font-semibold text-red-700 dark:text-red-300">
-                            {row.original.memberInitials}
-                        </span>
-                    </div>
-                    <span className="text-sm font-medium">{row.original.memberName}</span>
-                </div>
-            ),
+            enableSorting: false,
+            cell: ({ row }) => <span className="text-sm font-medium">{row.original.memberName}</span>,
         },
         {
             header: 'Book',
             accessorKey: 'bookTitle',
+            enableSorting: false,
             cell: ({ row }) => (
-                <div>
-                    <p className="text-sm truncate max-w-[160px]">{row.original.bookTitle}</p>
+                <div className="break-words">
+                    <p className="text-sm md:truncate md:max-w-[180px]">{row.original.bookTitle}</p>
                     <p className="text-xs text-gray-400 font-mono">{row.original.barcode}</p>
+                    <div className="md:hidden mt-1 space-y-1">
+                        <p className="text-xs">{row.original.memberName}</p>
+                        <p className="text-sm font-semibold text-red-600">{rupees(row.original.fineAmount)}</p>
+                    </div>
+                    <div className="2xl:hidden mt-1 text-xs">
+                        <p className="text-gray-500">Due {row.original.dueDate}</p>
+                        {row.original.daysOverdue !== null && (
+                            <p className="text-red-600 dark:text-red-400 font-medium">
+                                {row.original.daysOverdue}d overdue
+                            </p>
+                        )}
+                    </div>
+                    <div className="xl:hidden mt-1 space-y-1">
+                        <StatusPill status={row.original.fineStatus} />
+                        {row.original.fineStatus !== 'Pending' && <Outcome fine={row.original} />}
+                    </div>
                 </div>
             ),
         },
         {
             header: 'Due Date',
             accessorKey: 'dueDate',
-            cell: ({ row }) => (
-                <span className="text-sm text-gray-500">{row.original.dueDate}</span>
-            ),
+            enableSorting: false,
+            cell: ({ row }) => <span className="text-sm text-gray-500 whitespace-nowrap">{row.original.dueDate}</span>,
         },
         {
             header: 'Overdue',
             accessorKey: 'daysOverdue',
-            cell: ({ row }) => (
+            enableSorting: false,
+            cell: ({ row }) => row.original.daysOverdue !== null && (
                 <div className="flex items-center gap-1">
                     <BsClock className="w-3.5 h-3.5 text-red-400" />
                     <span className="text-sm text-red-600 dark:text-red-400 font-medium">
@@ -324,64 +299,65 @@ const FinesPage = () => {
         {
             header: 'Fine Amount',
             accessorKey: 'fineAmount',
+            enableSorting: false,
             cell: ({ row }) => (
-                <span className="text-sm font-semibold text-red-600 dark:text-red-400">
-                    Rs {row.original.fineAmount.toLocaleString()}
+                <span className="text-sm font-semibold text-red-600 dark:text-red-400 whitespace-nowrap">
+                    {rupees(row.original.fineAmount)}
                 </span>
             ),
         },
         {
-            header: 'Paid',
-            accessorKey: 'amountPaid',
-            cell: ({ row }) => (
-                <div>
-                    <span className="text-sm font-medium">
-                        {row.original.amountPaid != null
-                            ? `Rs ${row.original.amountPaid.toLocaleString()}`
-                            : '—'}
-                    </span>
-                    {row.original.receiptNumber && (
-                        <p className="text-xs text-gray-400 font-mono mt-0.5">
-                            {row.original.receiptNumber}
-                        </p>
-                    )}
-                </div>
-            ),
+            header: 'Paid / Reason',
+            id: 'outcome',
+            enableSorting: false,
+            cell: ({ row }) => <Outcome fine={row.original} />,
         },
         {
             header: 'Status',
-            accessorKey: 'status',
-            cell: ({ row }) => <StatusPill status={row.original.status} />,
+            accessorKey: 'fineStatus',
+            enableSorting: false,
+            cell: ({ row }) => <StatusPill status={row.original.fineStatus} />,
         },
         {
             header: '',
             id: 'actions',
-            cell: ({ row }) => row.original.status === 'Pending' ? (
-                <Button
-                    size="sm"
-                    variant="solid"
-                    type="button"
-                    icon={<BsCurrencyDollar className="w-3.5 h-3.5" />}
-                    onClick={() => setPayFine(row.original)}
-                >
-                    Collect
-                </Button>
-            ) : null,
+            cell: ({ row }) => {
+                const fine = row.original
+                if (fine.fineStatus !== 'Pending') return null
+                return (
+                    <div className="flex flex-col xl:flex-row items-stretch justify-end gap-1">
+                        <Button
+                            size="sm"
+                            variant="solid"
+                            type="button"
+                            aria-label={`Collect ${fine.barcode}`}
+                            onClick={() => setSelected({ fine, action: 'pay' })}
+                        >
+                            Collect
+                        </Button>
+                        <Button
+                            size="sm"
+                            variant="plain"
+                            type="button"
+                            aria-label={`Waive ${fine.barcode}`}
+                            onClick={() => setSelected({ fine, action: 'waive' })}
+                        >
+                            Waive
+                        </Button>
+                    </div>
+                )
+            },
         },
     ]
 
-    const onPaginationChange = useCallback((page: number) => setPageIndex(page), [])
-    const onSelectChange = useCallback((size: number) => { setPageSize(size); setPageIndex(1) }, [])
-    const onSort = useCallback((sort: OnSortParam) => setSorting(sort), [])
-    
+    const close = () => setSelected(null)
 
     return (
         <>
-            <PaymentDialog
-                isOpen={!!payFine}
-                fine={payFine}
-                onClose={() => setPayFine(null)}
-            />
+            <Dialog isOpen={!!selected} onClose={close} width={480}>
+                {selected?.action === 'pay' && <PayForm fine={selected.fine} onClose={close} />}
+                {selected?.action === 'waive' && <WaiveForm fine={selected.fine} onClose={close} />}
+            </Dialog>
 
             <div className="flex flex-col gap-4">
                 <div>
@@ -392,85 +368,78 @@ const FinesPage = () => {
                 </div>
 
                 {/* Summary cards */}
-                <div className="grid grid-cols-3 gap-3">
-                    <div className="rounded-xl p-4 bg-red-50 dark:bg-red-500/10 border border-red-100 dark:border-red-500/20">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div data-testid="pending-total" className="rounded-xl p-4 bg-red-50 dark:bg-red-500/10 border border-red-100 dark:border-red-500/20">
                         <div className="flex items-center gap-2 mb-1">
                             <BsCurrencyDollar className="w-4 h-4 text-red-500" />
                             <span className="text-xs text-gray-500 dark:text-gray-400">Pending Fines</span>
                         </div>
-                        <p className="text-2xl font-bold text-red-700 dark:text-red-300">
-                            Rs {totalPending.toLocaleString()}
-                        </p>
-                        <p className="text-xs text-gray-400 mt-0.5">{counts.pending} unpaid records</p>
+                        <p className="text-2xl font-bold text-red-700 dark:text-red-300">{rupees(totalPending)}</p>
+                        <p className="text-xs text-gray-400 mt-0.5">{of('pending').length} unpaid records</p>
                     </div>
                     <div className="rounded-xl p-4 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-100 dark:border-emerald-500/20">
                         <div className="flex items-center gap-2 mb-1">
                             <BsCheckCircle className="w-4 h-4 text-emerald-500" />
                             <span className="text-xs text-gray-500 dark:text-gray-400">Total Collected</span>
                         </div>
-                        <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">
-                            Rs {totalCollected.toLocaleString()}
-                        </p>
-                        <p className="text-xs text-gray-400 mt-0.5">{counts.paid} paid records</p>
+                        <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">{rupees(totalCollected)}</p>
+                        <p className="text-xs text-gray-400 mt-0.5">{of('paid').length} paid records</p>
                     </div>
                     <div className="rounded-xl p-4 bg-gray-50 dark:bg-gray-700/30 border border-gray-100 dark:border-gray-700">
                         <div className="flex items-center gap-2 mb-1">
                             <BsExclamationTriangle className="w-4 h-4 text-gray-400" />
                             <span className="text-xs text-gray-500 dark:text-gray-400">Waived</span>
                         </div>
-                        <p className="text-2xl font-bold text-gray-700 dark:text-gray-300">
-                            {counts.waived}
-                        </p>
+                        <p className="text-2xl font-bold text-gray-700 dark:text-gray-300">{of('waived').length}</p>
                         <p className="text-xs text-gray-400 mt-0.5">fine records waived</p>
                     </div>
                 </div>
 
-                {/* Table */}
                 <Card bodyClass="p-0">
                     <Tabs
-                        defaultValue="all"
-                        onChange={(val) => { setActiveTab(val as string); setPageIndex(1) }}
+                        value={activeTab}
+                        onChange={(value) => { setActiveTab(value as string); setPageIndex(1) }}
                     >
                         <div className="border-b border-gray-100 dark:border-gray-700 px-4">
                             <Tabs.TabList>
-                                {[
-                                    { value:'all',     label:`All (${counts.all})`         },
-                                    { value:'pending', label:`Pending (${counts.pending})`  },
-                                    { value:'paid',    label:`Paid (${counts.paid})`        },
-                                    { value:'waived',  label:`Waived (${counts.waived})`    },
-                                ].map((t) => (
+                                {tabs.map((t) => (
                                     <Tabs.TabNav key={t.value} value={t.value} className="py-3 px-2 text-sm">
-                                        {t.label}
+                                        {`${t.label} (${of(t.value).length})`}
                                     </Tabs.TabNav>
                                 ))}
                             </Tabs.TabList>
                         </div>
-
-                        <div className="p-4">
-                            <div className="mb-4">
-                                <Input
-                                    prefix={<BsSearch className="text-gray-400 w-4 h-4" />}
-                                    placeholder="Search by member, book, barcode or receipt…"
-                                    value={search}
-                                    onChange={(e) => { setSearch(e.target.value); setPageIndex(1) }}
-                                    className="max-w-sm"
-                                />
-                            </div>
-                            {['all','pending','paid','waived'].map((tab) => (
-                                <Tabs.TabContent key={tab} value={tab}>
-                                    <DataTable
-                                        columns={columns}
-                                        data={filtered}
-                                        loading={false}
-                                        pagingData={{ total: filtered.length, pageIndex, pageSize }}
-                                        onPaginationChange={onPaginationChange}
-                                        onSelectChange={onSelectChange}
-                                        onSort={onSort}
-                                    />
-                                </Tabs.TabContent>
-                            ))}
-                        </div>
                     </Tabs>
+
+                    <div className="p-4">
+                        <div className="mb-4">
+                            <Input
+                                prefix={<BsSearch className="text-gray-400 w-4 h-4" />}
+                                aria-label="Search fines"
+                                placeholder="Search by member, book, barcode or receipt…"
+                                value={search}
+                                onChange={(e) => { setSearch(e.target.value); setPageIndex(1) }}
+                                className="max-w-sm"
+                            />
+                        </div>
+
+                        {isError ? (
+                            <p role="alert" className="py-8 text-center text-sm text-red-500">
+                                Could not load the fines. Check that the API is running.
+                            </p>
+                        ) : (
+                            <DataTable
+                                className={narrowColumns}
+                                columns={columns}
+                                data={rows}
+                                loading={isLoading}
+                                noData={!isLoading && rows.length === 0}
+                                pagingData={{ total: filtered.length, pageIndex: page, pageSize }}
+                                onPaginationChange={setPageIndex}
+                                onSelectChange={(size) => { setPageSize(size); setPageIndex(1) }}
+                            />
+                        )}
+                    </div>
                 </Card>
             </div>
         </>
