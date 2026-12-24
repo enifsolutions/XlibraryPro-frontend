@@ -4,42 +4,13 @@ import { useState, useCallback } from 'react'
 import Card from '@/components/ui/Card'
 import Input from '@/components/ui/Input'
 import Button from '@/components/ui/Button'
-import DataTable, { OnSortParam } from '@/components/shared/DataTable'
-import { BsSearch, BsPlus, BsPencil, BsTrash, BsEye, BsPerson } from 'react-icons/bs'
+import DataTable from '@/components/shared/DataTable'
+import { BsSearch, BsPlus, BsPencil } from 'react-icons/bs'
 import { useRouter } from 'next/navigation'
+import { useDebounce } from 'use-debounce'
 import type { ColumnDef } from '@tanstack/react-table'
-
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-type Member = {
-    entranceId: string
-    firstName: string
-    middleName?: string
-    lastName: string
-    phonePrimary?: string
-    memberStatus: string
-    schoolYear?: number
-    colour?: string
-    membershipDate?: string
-    membershipFee?: number
-}
-
-// ─── Mock data ────────────────────────────────────────────────────────────────
-
-const mockMembers: Member[] = [
-    { entranceId: '1',  firstName: 'Ashan',    lastName: 'Perera',    phonePrimary: '0771234567', memberStatus: 'Active',    schoolYear: 2024, colour: 'Blue',   membershipDate: '2024-01-10', membershipFee: 500 },
-    { entranceId: '2',  firstName: 'Nimasha',  lastName: 'Rajapaksa', phonePrimary: '0779876543', memberStatus: 'Active',    schoolYear: 2024, colour: 'Blue',   membershipDate: '2024-01-15', membershipFee: 500 },
-    { entranceId: '3',  firstName: 'Dilshan',  lastName: 'Kumara',    phonePrimary: '0761122334', memberStatus: 'Active',    schoolYear: 2023, colour: 'Green',  membershipDate: '2023-02-01', membershipFee: 500 },
-    { entranceId: '4',  firstName: 'Sanduni',  lastName: 'Madushani', phonePrimary: '0754455667', memberStatus: 'Suspended', schoolYear: 2023, colour: 'Green',  membershipDate: '2023-03-10', membershipFee: 500 },
-    { entranceId: '5',  firstName: 'Kasun',    lastName: 'Alwis',     phonePrimary: '0776677889', memberStatus: 'Active',    schoolYear: 2022, colour: 'Red',    membershipDate: '2022-01-20', membershipFee: 500 },
-    { entranceId: '6',  firstName: 'Thilini',  lastName: 'Wickrama',  phonePrimary: '0783344556', memberStatus: 'Active',    schoolYear: 2024, colour: 'Blue',   membershipDate: '2024-02-05', membershipFee: 500 },
-    { entranceId: '7',  firstName: 'Priya',    lastName: 'Mendis',    phonePrimary: '0712233445', memberStatus: 'Inactive',  schoolYear: 2021, colour: 'Yellow', membershipDate: '2021-04-12', membershipFee: 500 },
-    { entranceId: '8',  firstName: 'Thilak',   lastName: 'Fernando',  phonePrimary: '0775566778', memberStatus: 'Active',    schoolYear: 2023, colour: 'Green',  membershipDate: '2023-05-18', membershipFee: 500 },
-    { entranceId: '9',  firstName: 'Ruvini',   lastName: 'Bandara',   phonePrimary: '0768899001', memberStatus: 'Active',    schoolYear: 2024, colour: 'Blue',   membershipDate: '2024-03-22', membershipFee: 500 },
-    { entranceId: '10', firstName: 'Janitha',  lastName: 'Dissanayake', phonePrimary: '0741122334', memberStatus: 'Active', schoolYear: 2022, colour: 'Red',   membershipDate: '2022-06-30', membershipFee: 500 },
-    { entranceId: '11', firstName: 'Sachini',  lastName: 'Liyanage',  phonePrimary: '0773344556', memberStatus: 'Suspended', schoolYear: 2023, colour: 'Green', membershipDate: '2023-07-14', membershipFee: 500 },
-    { entranceId: '12', firstName: 'Nuwan',    lastName: 'Senanayake', phonePrimary: '0784455667', memberStatus: 'Active',   schoolYear: 2024, colour: 'Blue',  membershipDate: '2024-04-01', membershipFee: 500 },
-]
+import { useMembers } from '@/hooks/use-members'
+import type { MemberListItem } from '@/hooks/use-members'
 
 // ─── Status badge ─────────────────────────────────────────────────────────────
 
@@ -68,8 +39,8 @@ const colourMap: Record<string, string> = {
 
 // ─── Member avatar ────────────────────────────────────────────────────────────
 
-const MemberAvatar = ({ firstName, lastName }: { firstName: string; lastName: string }) => {
-    const initials = `${firstName[0]}${lastName[0]}`.toUpperCase()
+const MemberAvatar = ({ member }: { member: MemberListItem }) => {
+    const initials = `${member.firstName[0] ?? ''}${member.lastName[0] ?? ''}`.toUpperCase()
     return (
         <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-500/20 flex items-center justify-center flex-shrink-0">
@@ -79,11 +50,10 @@ const MemberAvatar = ({ firstName, lastName }: { firstName: string; lastName: st
             </div>
             <div>
                 <p className="font-medium text-sm text-gray-900 dark:text-gray-100">
-                    {firstName} {lastName}
+                    {member.firstName} {member.lastName}
                 </p>
                 <p className="text-xs text-gray-400 dark:text-gray-500">
-                    {/* member number will come from backend */}
-                    ID pending
+                    ID {member.entranceId}
                 </p>
             </div>
         </div>
@@ -97,32 +67,20 @@ const MembersPage = () => {
     const [search, setSearch] = useState('')
     const [pageIndex, setPageIndex] = useState(1)
     const [pageSize, setPageSize] = useState(10)
-    const [sorting, setSorting] = useState<OnSortParam>({ key: '', order: '' })
+    const [debouncedSearch] = useDebounce(search.trim(), 400)
 
-    const filtered = mockMembers.filter((m) => {
-        const fullName = `${m.firstName} ${m.lastName}`.toLowerCase()
-        const q = search.toLowerCase()
-        return (
-            fullName.includes(q) ||
-            (m.phonePrimary ?? '').includes(q) ||
-            m.memberStatus.toLowerCase().includes(q)
-        )
-    })
+    const { data: members = [], isLoading, isError } = useMembers(debouncedSearch)
+    const pageRows = members.slice((pageIndex - 1) * pageSize, pageIndex * pageSize)
 
-    const columns: ColumnDef<Member>[] = [
+    const columns: ColumnDef<MemberListItem>[] = [
         {
             header: 'Member',
-            accessorKey: 'firstName',
-            cell: ({ row }) => (
-                <MemberAvatar
-                    firstName={row.original.firstName}
-                    lastName={row.original.lastName}
-                />
-            ),
+            id: 'member',
+            cell: ({ row }) => <MemberAvatar member={row.original} />,
         },
         {
             header: 'Phone',
-            accessorKey: 'phonePrimary',
+            id: 'phone',
             cell: ({ row }) => (
                 <span className="text-sm text-gray-500 dark:text-gray-400">
                     {row.original.phonePrimary ?? '—'}
@@ -131,21 +89,23 @@ const MembersPage = () => {
         },
         {
             header: 'Batch / Year',
-            accessorKey: 'schoolYear',
+            id: 'batch',
             cell: ({ row }) => (
                 <div className="flex items-center gap-2">
                     {row.original.colour && (
                         <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${colourMap[row.original.colour] ?? 'bg-gray-400'}`} />
                     )}
                     <span className="text-sm text-gray-600 dark:text-gray-300">
-                        {row.original.schoolYear ?? '—'}
+                        {row.original.batchName
+                            ? `${row.original.batchName} (${row.original.schoolYear})`
+                            : '—'}
                     </span>
                 </div>
             ),
         },
         {
             header: 'Membership Date',
-            accessorKey: 'membershipDate',
+            id: 'membershipDate',
             cell: ({ row }) => (
                 <span className="text-sm text-gray-500 dark:text-gray-400">
                     {row.original.membershipDate ?? '—'}
@@ -154,7 +114,7 @@ const MembersPage = () => {
         },
         {
             header: 'Fee',
-            accessorKey: 'membershipFee',
+            id: 'membershipFee',
             cell: ({ row }) => (
                 <span className="text-sm text-gray-600 dark:text-gray-300">
                     {row.original.membershipFee != null
@@ -165,8 +125,8 @@ const MembersPage = () => {
         },
         {
             header: 'Status',
-            accessorKey: 'memberStatus',
-            cell: ({ row }) => <StatusBadge status={row.original.memberStatus} />,
+            id: 'status',
+            cell: ({ row }) => <StatusBadge status={row.original.memberStatus ?? '—'} />,
         },
         {
             header: '',
@@ -174,24 +134,12 @@ const MembersPage = () => {
             cell: ({ row }) => (
                 <div className="flex items-center gap-2 justify-end">
                     <button
-                        className="p-1.5 rounded-md text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-500/10 transition-colors"
-                        onClick={() => router.push(`/members/${row.original.entranceId}`)}
-                        title="View"
-                    >
-                        <BsEye className="w-4 h-4" />
-                    </button>
-                    <button
                         className="p-1.5 rounded-md text-gray-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-500/10 transition-colors"
                         onClick={() => router.push(`/members/${row.original.entranceId}/edit`)}
                         title="Edit"
+                        aria-label={`Edit ${row.original.firstName} ${row.original.lastName}`}
                     >
                         <BsPencil className="w-4 h-4" />
-                    </button>
-                    <button
-                        className="p-1.5 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
-                        title="Delete"
-                    >
-                        <BsTrash className="w-4 h-4" />
                     </button>
                 </div>
             ),
@@ -200,7 +148,6 @@ const MembersPage = () => {
 
     const onPaginationChange = useCallback((page: number) => setPageIndex(page), [])
     const onSelectChange = useCallback((size: number) => { setPageSize(size); setPageIndex(1) }, [])
-    const onSort = useCallback((sort: OnSortParam) => setSorting(sort), [])
 
     return (
         <div className="flex flex-col gap-4">
@@ -226,21 +173,27 @@ const MembersPage = () => {
             <Card>
                 <div className="mb-4">
                     <Input
-                        placeholder="Search by name, phone or status…"
+                        placeholder="Search by name, phone, email, status or ID…"
+                        aria-label="Search members"
                         prefix={<BsSearch className="text-gray-400 w-4 h-4" />}
                         value={search}
                         onChange={(e) => { setSearch(e.target.value); setPageIndex(1) }}
                         className="max-w-sm"
                     />
                 </div>
+                {isError && (
+                    <p role="alert" className="mb-3 text-sm text-red-500">
+                        Members could not be loaded. Please try again.
+                    </p>
+                )}
                 <DataTable
                     columns={columns}
-                    data={filtered}
-                    loading={false}
-                    pagingData={{ total: filtered.length, pageIndex, pageSize }}
+                    data={pageRows}
+                    loading={isLoading}
+                    noData={!isLoading && members.length === 0}
+                    pagingData={{ total: members.length, pageIndex, pageSize }}
                     onPaginationChange={onPaginationChange}
                     onSelectChange={onSelectChange}
-                    onSort={onSort}
                 />
             </Card>
         </div>
