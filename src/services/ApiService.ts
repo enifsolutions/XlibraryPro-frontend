@@ -47,11 +47,11 @@ export const booksApi = {
 export const membersApi = {
     getAll:   (params?: object)           => ApiService.fetchData({ url: '/members',              method: 'get',    params }),
     getById:  (id: string)                => ApiService.fetchData({ url: `/members/${id}`,        method: 'get' }),
+    search:   (term: string)              => ApiService.fetchData({ url: '/members/search',       method: 'get',    params: { term } }),
     getLoans: (id: string)                => ApiService.fetchData({ url: `/members/${id}/loans`,  method: 'get' }),
     getFines: (id: string)                => ApiService.fetchData({ url: `/members/${id}/fines`,  method: 'get' }),
     create:   (data: unknown)             => ApiService.fetchData({ url: '/members',              method: 'post',   data }),
     update:   (id: string, data: unknown) => ApiService.fetchData({ url: `/members/${id}`,        method: 'put',    data }),
-    delete:   (id: string)                => ApiService.fetchData({ url: `/members/${id}`,        method: 'delete' }),
 }
 
 // ─── Loans ────────────────────────────────────────────────────────────────────
